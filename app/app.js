@@ -1,5 +1,14 @@
 /* Admin Hub by RUSHED: real web panel. Talks to the Admin Hub API; no sample data. */
 {
+  // if the browser kept an old copy of this page, load the new one
+  (async () => {
+    try {
+      const mine = (document.querySelector('script[src*="app.js"]')?.getAttribute("src") || "").split("?v=")[1];
+      const page = await fetch(location.pathname, { cache: "no-store" }).then((r) => r.text());
+      const live = (page.match(/app\.js\?v=(\d+)/) || [])[1];
+      if (live && live !== mine && !sessionStorage.getItem("ah-reloaded-" + live)) { sessionStorage.setItem("ah-reloaded-" + live, "1"); location.reload(); }
+    } catch { /* offline: keep going */ }
+  })();
   const API = window.ADMIN_HUB.api;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
