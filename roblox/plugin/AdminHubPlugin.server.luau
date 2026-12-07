@@ -197,6 +197,11 @@ local function install()
 		end
 	end
 	local current = settingsScript() and loadSettings() or nil
+	local fromVersion = installed() and installed():GetAttribute("Version")
+	if current and (fromVersion == nil or fromVersion == "1.0.0") then
+		-- 1.0.0 had chat sharing off by default; the web panel's Chat page needs it on
+		current.ShareChatWithWeb = true
+	end
 	record("Install Admin Hub", function()
 		local folder = installed()
 		if not folder then

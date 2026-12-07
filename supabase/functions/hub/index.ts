@@ -56,6 +56,10 @@ Deno.serve(async (req) => {
   await db.from("ah_servers").upsert({
     game_id: game.id, job_id: jobId, place_id: num(body.placeId), players, max_players: num(body.maxPlayers),
     uptime: num(body.uptime), locked: body.locked === true, version: str(body.version, 20), last_seen: new Date().toISOString(),
+    info: {
+      chat: (body.info as any)?.chat === true, prefix: str((body.info as any)?.prefix, 5), announce: str((body.info as any)?.announce, 20),
+      studio: body.studio === true,
+    },
   });
 
   // 2. activity from in-game commands

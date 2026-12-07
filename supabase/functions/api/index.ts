@@ -231,7 +231,7 @@ Deno.serve(async (req) => {
       if (sub === "live" && req.method === "GET") {
         const since = new Date(Date.now() - 30_000).toISOString();
         const [servers, reports, flags, logs, staff] = await Promise.all([
-          db.from("ah_servers").select("job_id, place_id, players, max_players, uptime, locked, version, last_seen").eq("game_id", gid).gte("last_seen", since).order("job_id"),
+          db.from("ah_servers").select("job_id, place_id, players, max_players, uptime, locked, version, last_seen, info").eq("game_id", gid).gte("last_seen", since).order("job_id"),
           db.from("ah_events").select("id, data, server, t").eq("game_id", gid).eq("kind", "report").eq("resolved", false).order("t", { ascending: false }).limit(50),
           db.from("ah_events").select("id, data, server, t").eq("game_id", gid).eq("kind", "detection").eq("resolved", false).order("t", { ascending: false }).limit(50),
           db.from("ah_logs").select("t, staff, action, target, detail, server, source").eq("game_id", gid).order("t", { ascending: false }).limit(40),

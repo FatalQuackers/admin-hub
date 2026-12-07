@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 
 local Core = require(script.Parent.Core)
 local Commands = require(script.Parent.Commands)
+local Announce = require(script.Parent.Announce)
 
 local Web = {}
 
@@ -45,6 +46,8 @@ local function checkIn()
 		universeId = game.GameId,
 		jobId = JOB_ID,
 		studio = RunService:IsStudio(),
+		-- so the website can explain empty pages (for example chat sharing turned off)
+		info = { chat = Core.Settings.ShareChatWithWeb == true, prefix = Core.Settings.Prefix, announce = Announce.mode() },
 		maxPlayers = Players.MaxPlayers,
 		uptime = os.time() - startedAt,
 		locked = Core.Locked,

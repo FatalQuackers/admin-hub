@@ -72,26 +72,63 @@ Core.Remote.OnServerEvent:Connect(function(player, kind, data)
 	report(player, target, typeof(data.reason) == "string" and data.reason or "")
 end)
 
--- chat commands
+-- chat: commands, reports and (optionally) sharing with the web panel.
+-- Messages arrive two ways, so this works whatever chat system the game uses:
+--   1. Player.Chatted (Roblox's default chat path)
+--   2. each player's Admin Hub script, which passes on their own messages as they send them
+-- The same message arriving both ways is only handled once.
+local recent: { [number]: { text: string, at: number } } = {}
+local function handleChat(player: Player, message: string)
+	local last = recent[player.UserId]
+	local now = os.clock()
+	if last and last.text == message and now - last.at < 3 then
+		return
+	end
+	recent[player.UserId] = { text = message, at = now }
+
+	if not tryReport(player, message) then
+		Commands.fromChat(player, message)
+	end
+	local isCommand = string.sub(message, 1, #Core.Settings.Prefix) == Core.Settings.Prefix
+	if Core.Settings.ShareChatWithWeb and not isCommand then
+		-- only filtered text ever leaves Roblox
+		local filtered = Core.filter(message, player.UserId)
+		if filtered then
+			Core.event("chat", { userId = player.UserId, name = player.Name, text = filtered })
+		end
+	end
+end
+
 local function hook(player: Player)
 	player.Chatted:Connect(function(message)
-		if not tryReport(player, message) then
-			Commands.fromChat(player, message)
-		end
-		local isCommand = string.sub(message, 1, #Core.Settings.Prefix) == Core.Settings.Prefix
-		if Core.Settings.ShareChatWithWeb and not isCommand then
-			-- only filtered text ever leaves Roblox
-			local filtered = Core.filter(message, player.UserId)
-			if filtered then
-				Core.event("chat", { userId = player.UserId, name = player.Name, text = filtered })
-			end
-		end
+		handleChat(player, message)
 	end)
 end
 for _, p in Players:GetPlayers() do
 	hook(p)
 end
 Players.PlayerAdded:Connect(hook)
+
+local sent: { [number]: { number } } = {}
+Core.Remote.OnServerEvent:Connect(function(player, kind, text)
+	if kind ~= "chat" or typeof(text) ~= "string" or #text == 0 or #text > 300 then
+		return
+	end
+	-- at most 8 messages in 10 seconds from one player
+	local now, keep = os.clock(), {}
+	for _, t in sent[player.UserId] or {} do
+		if now - t < 10 then table.insert(keep, t) end
+	end
+	if #keep >= 8 then return end
+	table.insert(keep, now)
+	sent[player.UserId] = keep
+	handleChat(player, text)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	recent[player.UserId] = nil
+	sent[player.UserId] = nil
+end)
 
 -- slow mode, using TextChatService's delivery check
 local lastMessage: { [number]: number } = {}
@@ -1165,6 +1202,7 @@ local RunService = game:GetService("RunService")
 
 local Core = require(script.Parent.Core)
 local Commands = require(script.Parent.Commands)
+local Announce = require(script.Parent.Announce)
 
 local Web = {}
 
@@ -1198,6 +1236,8 @@ local function checkIn()
 		universeId = game.GameId,
 		jobId = JOB_ID,
 		studio = RunService:IsStudio(),
+		-- so the website can explain empty pages (for example chat sharing turned off)
+		info = { chat = Core.Settings.ShareChatWithWeb == true, prefix = Core.Settings.Prefix, announce = Announce.mode() },
 		maxPlayers = Players.MaxPlayers,
 		uptime = os.time() - startedAt,
 		locked = Core.Locked,
@@ -1665,6 +1705,18 @@ player.CharacterAdded:Connect(function()
 	if player:GetAttribute("AdminHubFly") then
 		setFly(true)
 	end
+end)
+
+-- ---------- your own chat messages ----------
+-- Passed to the server so staff commands and chat sharing work with any chat setup.
+-- The server checks who you are and your role itself.
+local TextChatService = game:GetService("TextChatService")
+pcall(function()
+	TextChatService.SendingMessage:Connect(function(message: TextChatMessage)
+		if message.Text and message.Text ~= "" then
+			remote:FireServer("chat", message.Text)
+		end
+	end)
 end)
 
 -- ---------- messages from the server ----------

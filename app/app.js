@@ -277,9 +277,9 @@
   const playerState = { q: "", users: null, looked: "" };
   views.players = () => {
     view.innerHTML = `${head("Players", "Everyone online right now. Search any Roblox username or user ID to look someone up, even if they're offline.", can("Moderator") ? `<button class="btn" id="banname">${ic("user-x")}Ban by username</button>` : "")}
-      <div class="toolbar"><form class="search" id="pform">${ic("search")}<input type="search" id="pq" placeholder="Search a name, or press Enter to look up any Roblox user" value="${esc(playerState.q)}" autocomplete="off" aria-label="Search players"></form></div>
+      <div class="toolbar"><form class="search" id="pform">${ic("search")}<input type="search" id="pq" placeholder="Search players online, or any Roblox username or ID" value="${esc(playerState.q)}" autocomplete="off" aria-label="Search players"></form></div>
       <section class="tile" id="plist"></section><section class="tile" id="plookup" style="margin-top:14px" hidden></section>`;
-    const draw = () => { const el = $("#plist"); if (!el) return; const q = playerState.q.toLowerCase(); const list = players().filter((p) => !q || p.name.toLowerCase().includes(q) || (p.display || "").toLowerCase().includes(q) || String(p.userId) === q); el.innerHTML = `<div class="tile-head"><h3>${ic("radio")}Online now <span class="muted" style="font-weight:600">${list.length}</span></h3></div>` + (list.length ? `<div class="list">${list.map(playerRow).join("")}</div>` : empty("users", q ? `No one online matches "${esc(playerState.q)}"` : "No one is online", q ? "Press Enter to look them up on Roblox instead." : "Players show up here when servers are running.")); bindPlayerButtons(el); paint(); };
+    const draw = () => { const el = $("#plist"); if (!el) return; const q = playerState.q.toLowerCase(); const list = players().filter((p) => !q || p.name.toLowerCase().includes(q) || (p.display || "").toLowerCase().includes(q) || String(p.userId) === q); el.innerHTML = `<div class="tile-head"><h3>${ic("radio")}Online now <span class="muted" style="font-weight:600">${list.length}</span></h3></div>` + (list.length ? `<div class="list">${list.map(playerRow).join("")}</div>` : empty("users", q ? `No one online matches "${esc(playerState.q)}"` : "No one is online", q ? "Results from Roblox show below." : "Players show up here when servers are running.")); bindPlayerButtons(el); paint(); };
     const drawLookup = () => {
       const box = $("#plookup"); if (!box) return;
       if (!playerState.users) { box.hidden = true; return; }
@@ -295,7 +295,12 @@
       catch (e) { playerState.users = e.message; }
       if (playerState.looked === q) drawLookup();
     };
-    $("#pq").oninput = (e) => { playerState.q = e.target.value; if (playerState.q.trim() !== playerState.looked) { playerState.users = null; drawLookup(); } draw(); };
+    let lookTimer = null;
+    $("#pq").oninput = (e) => {
+      playerState.q = e.target.value; draw();
+      if (playerState.q.trim() !== playerState.looked) { playerState.users = null; drawLookup(); }
+      clearTimeout(lookTimer); lookTimer = setTimeout(lookup, 450); // look them up on Roblox as you type
+    };
     $("#pform").onsubmit = (e) => { e.preventDefault(); lookup(); };
     $("#banname")?.addEventListener("click", () => runner("ban", { offline: true }));
     draw(); drawLookup();
@@ -462,7 +467,11 @@
   let chatAfter = 0, chatTimer = null, chatLines = [];
   views.chat = () => {
     const canSay = can("Trial Moderator");
+    const sharingOff = G.servers.length && G.servers.every((sv) => sv.info && sv.info.chat === false);
+    const oldVersion = G.servers.some((sv) => !sv.version || sv.version < "1.1.0");
     view.innerHTML = `${head("Chat", "Filtered chat from every server, kept for 7 days. Staff messages you send show up in the game's chat window.")}
+      ${sharingOff ? `<div class="warn-note" style="margin-bottom:12px">${ic("message-square-off")}<span><b>Chat sharing is off in this game.</b> In Studio, open the Admin Hub plugin, go to Game, turn on "Share chat with the web panel", click Save and publish.</span></div>` : ""}
+      ${oldVersion ? `<div class="warn-note" style="margin-bottom:12px">${ic("download")}<span><b>Some servers run an old Admin Hub.</b> Open the Admin Hub plugin in Studio, click Update, then publish so chat works everywhere.</span></div>` : ""}
       <section class="tile chat-tile"><div class="feed" id="feed"></div>
       ${canSay ? `<form class="composer" id="say"><select class="input" id="say-server" aria-label="Send to">${G.servers.length > 1 ? `<option value="all">All servers</option>` : ""}${G.servers.map((sv) => `<option value="${esc(sv.job_id)}">${esc(serverName(sv.job_id))}</option>`).join("")}</select><input class="input" id="say-text" maxlength="200" placeholder="${G.servers.length ? "Message the server as staff" : "Start a server to chat"}" autocomplete="off" ${G.servers.length ? "" : "disabled"}><button class="btn btn-accent" type="submit" ${G.servers.length ? "" : "disabled"}>${ic("send")}Send</button></form>` : ""}</section>`;
     const draw = () => { const box = $("#feed"); if (!box) return clearInterval(chatTimer); box.innerHTML = chatLines.length ? chatLines.slice(-150).reverse().map((c) => `<div class="fmsg ${c.data.staff ? "staff" : ""}"><time>${new Date(c.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time><span></span><div class="txt"><button class="linkish" data-chatp="${c.data.userId}"><b>${c.data.staff ? "[Staff] " : ""}${esc(c.data.name)}</b></button><span class="pill">${esc(serverName(c.server))}</span> ${esc(c.data.text)}</div><div class="acts">${can("Trial Moderator") && !c.data.staff ? `<button class="btn btn-sm" data-cuid="${c.data.userId}">Warn</button>` : ""}</div></div>`).join("") : empty("message-square-off", "No chat yet", "Messages show up here a few seconds after players send them. If nothing ever shows, turn on chat sharing in the Admin Hub plugin (Game tab)."); $$("[data-cuid]", box).forEach((b) => (b.onclick = () => { const p = players().find((x) => String(x.userId) === b.dataset.cuid); p ? runner("warn", { players: [p] }) : toast("They left", "", "info"); })); $$("[data-chatp]", box).forEach((b) => (b.onclick = () => openPlayer(Number(b.dataset.chatp)))); paint(); };

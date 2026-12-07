@@ -245,6 +245,18 @@ player.CharacterAdded:Connect(function()
 	end
 end)
 
+-- ---------- your own chat messages ----------
+-- Passed to the server so staff commands and chat sharing work with any chat setup.
+-- The server checks who you are and your role itself.
+local TextChatService = game:GetService("TextChatService")
+pcall(function()
+	TextChatService.SendingMessage:Connect(function(message: TextChatMessage)
+		if message.Text and message.Text ~= "" then
+			remote:FireServer("chat", message.Text)
+		end
+	end)
+end)
+
 -- ---------- messages from the server ----------
 remote.OnClientEvent:Connect(function(kind, data)
 	if kind == "notify" then
