@@ -379,6 +379,9 @@ add({ name = "notify", aliases = { "pm" }, rank = "Trial Moderator", params = { 
 add({ name = "slowmode", rank = "Moderator", params = { "number" }, help = "Seconds between chat messages (0 = off)",
 	run = function(ctx)
 		Core.Slowmode = math.clamp(ctx.number or 0, 0, 60)
+		if Core.Slowmode > 0 and Core.ensureSlowmodeHook then
+			Core.ensureSlowmodeHook()
+		end
 		Core.sendAll("notify", { title = "Slow mode", body = Core.Slowmode > 0 and string.format("You can send a message every %d seconds.", Core.Slowmode) or "Slow mode is off." })
 		return true, "Slow mode " .. (Core.Slowmode > 0 and (Core.Slowmode .. "s") or "off")
 	end })

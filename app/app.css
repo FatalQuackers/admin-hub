@@ -24,3 +24,33 @@
 @media (max-width: 420px) { .signin-code span { width: 42px; height: 54px; font-size: 24px; } }
 #codestate svg { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #codestate svg { animation: none; } }
+
+/* clickable names and rows */
+.linkish { background: none; border: 0; padding: 0; margin: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; display: block; min-width: 0; }
+.linkish:hover b { color: var(--accent-text); }
+.linkish:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+button.row-item.linkish { display: flex; width: 100%; align-items: center; gap: 12px; }
+.row-item .av, .av { width: 40px; height: 40px; border-radius: 12px; overflow: hidden; background: var(--tile-2); flex: none; }
+.av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* player profile */
+.profile { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 16px; }
+.profile-av { aspect-ratio: 1; border-radius: 18px; background: radial-gradient(circle at 50% 35%, var(--accent-soft), var(--tile-2)); overflow: hidden; border: 1.5px solid var(--line); }
+.profile-av img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.profile-info { display: grid; gap: 12px; min-width: 0; }
+.pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill-row .pill svg { width: 13px; height: 13px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 0; }
+.facts div { background: var(--tile-2); border-radius: 12px; padding: 8px 12px; }
+.facts dt { font-size: 12px; color: var(--muted); font-weight: 600; }
+.facts dd { margin: 2px 0 0; font-weight: 800; font-size: 15px; }
+.bio { font-size: 13.5px; white-space: pre-line; max-height: 5.5em; overflow: auto; margin: 0; }
+.seg button[aria-selected="true"] { background: var(--tile-2); color: var(--text); }
+.seg { margin-bottom: 12px; }
+@media (max-width: 620px) { .profile { grid-template-columns: 1fr; } .profile-av { max-width: 200px; } }
+
+/* chat */
+.chat-tile { padding: 6px; display: grid; gap: 6px; }
+.composer { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr) auto; gap: 8px; padding: 8px; border-top: 1px solid var(--line); }
+.fmsg.staff .txt b { color: var(--accent-text); }
+@media (max-width: 560px) { .composer { grid-template-columns: 1fr auto; } .composer select { grid-column: 1 / -1; } }

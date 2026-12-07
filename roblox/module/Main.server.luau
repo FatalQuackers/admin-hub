@@ -114,16 +114,19 @@ local function applySlowmode(channel: Instance)
 		end
 	end
 end
-task.spawn(function()
-	-- Roblox creates the chat channels just after the game starts
-	local channels = TextChatService:WaitForChild("TextChannels", 30)
+-- only take over chat delivery once slow mode is actually used, so other admin systems keep theirs
+local hooked = false
+function Core.ensureSlowmodeHook()
+	if hooked then return end
+	hooked = true
+	local channels = TextChatService:FindFirstChild("TextChannels")
 	if channels then
 		for _, c in channels:GetChildren() do
 			applySlowmode(c)
 		end
 		channels.ChildAdded:Connect(applySlowmode)
 	end
-end)
+end
 
 -- licence check for the web panel
 local function ownerId(): number?
