@@ -92,6 +92,11 @@ local function writeSetting(pattern: string, replacement: string)
 end
 
 local function install()
+	for _, name in ORDER do
+		if type(SOURCES[name]) ~= "string" then
+			error("This copy of the plugin is missing the Admin Hub scripts. Download AdminHubPlugin.rbxmx from the Admin Hub website and put that in your Plugins folder instead.", 0)
+		end
+	end
 	record("Install Admin Hub", function()
 		local folder = installed()
 		local keepSettings = folder and folder:FindFirstChild("Settings")
