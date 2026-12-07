@@ -1,17 +1,14 @@
 // Admin Hub by RUSHED: website API
 // Sign in with Roblox (official OAuth 2.0 with PKCE), connect games, read live data and send commands.
-// Secrets (set in Supabase): AH_ROBLOX_CLIENT_ID, AH_ROBLOX_CLIENT_SECRET, AH_SITE_ORIGIN, AH_SITE_URL
+// Settings: AH_SITE_ORIGIN (optional). Sign-in uses the Admin Hub Verify game; its key hash lives in ah_config.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
 const SITE_ORIGIN = Deno.env.get("AH_SITE_ORIGIN") ?? "https://fatalquackers.github.io";
-const SITE_URL = Deno.env.get("AH_SITE_URL") ?? "https://fatalquackers.github.io/flare-web-panel/app/";
-const CLIENT_ID = Deno.env.get("AH_ROBLOX_CLIENT_ID") ?? "";
-const CLIENT_SECRET = Deno.env.get("AH_ROBLOX_CLIENT_SECRET") ?? "";
-const FUNCTIONS_URL = `${Deno.env.get("SUPABASE_URL")}/functions/v1`;
-const REDIRECT_URI = `${FUNCTIONS_URL}/ah-api/auth/callback`;
+const VERIFY_PLACE_ID = Number(Deno.env.get("AH_VERIFY_PLACE_ID") ?? "0");
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const ROLES = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
 const power = (r: string | null | undefined) => (r ? ROLES.indexOf(r) + 1 : 0);
@@ -100,46 +97,45 @@ Deno.serve(async (req) => {
   const parts = path.split("/").filter(Boolean);
 
   try {
-    // ----- sign in with Roblox -----
-    if (path === "/auth/login" && req.method === "GET") {
-      if (!CLIENT_ID) return fail("Roblox sign-in isn't set up yet", 503);
-      const ret = url.searchParams.get("return") ?? SITE_URL;
-      const returnTo = ret.startsWith(SITE_ORIGIN + "/") ? ret : SITE_URL;
-      const state = randomToken(24), verifier = randomToken(48);
-      const challenge = b64url(await crypto.subtle.digest("SHA-256", enc.encode(verifier)));
-      await db.from("ah_oauth_states").insert({ state, verifier, return_to: returnTo });
-      const auth = new URL("https://apis.roblox.com/oauth/v1/authorize");
-      auth.search = new URLSearchParams({
-        client_id: CLIENT_ID, redirect_uri: REDIRECT_URI, scope: "openid profile", response_type: "code",
-        state, code_challenge: challenge, code_challenge_method: "S256",
-      }).toString();
-      return Response.redirect(auth.toString(), 302);
+    // ----- sign in by joining the Admin Hub Verify game -----
+    // 1. the website asks for a code; it gets the code to show and a private "poll" token
+    if (path === "/auth/code" && req.method === "POST") {
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
+      const poll = randomToken(32);
+      const { error } = await db.from("ah_login_codes").insert({ code, poll_hash: await sha256(poll) });
+      if (error) return fail("Couldn't make a code, try again", 500);
+      return json({ code, poll, placeId: VERIFY_PLACE_ID, expiresIn: 600 });
     }
 
-    if (path === "/auth/callback" && req.method === "GET") {
-      const state = url.searchParams.get("state") ?? "", code = url.searchParams.get("code") ?? "";
-      const { data: st } = await db.from("ah_oauth_states").select("*").eq("state", state).maybeSingle();
-      if (!st) return Response.redirect(`${SITE_URL}#error=signin`, 302);
-      await db.from("ah_oauth_states").delete().eq("state", state);
-      if (!code) return Response.redirect(`${st.return_to}#error=cancelled`, 302);
-      const token = await robloxJson("https://apis.roblox.com/oauth/v1/token", {
-        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "authorization_code", code, code_verifier: st.verifier }),
-      });
-      if (!token?.access_token) return Response.redirect(`${st.return_to}#error=signin`, 302);
-      const me = await robloxJson("https://apis.roblox.com/oauth/v1/userinfo", { headers: { authorization: `Bearer ${token.access_token}` } });
-      if (!me?.sub) return Response.redirect(`${st.return_to}#error=signin`, 302);
-      const id = Number(me.sub);
-      const username = me.preferred_username ?? me.nickname ?? String(id);
-      await db.from("ah_users").upsert({ roblox_id: id, username, display_name: me.name ?? username, last_login: new Date().toISOString() });
-      // we only needed the Roblox token to learn who you are, so we don't keep it
-      fetch("https://apis.roblox.com/oauth/v1/token/revoke", {
-        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ token: token.refresh_token ?? token.access_token, client_id: CLIENT_ID, client_secret: CLIENT_SECRET }),
-      }).catch(() => {});
+    // 2. the Verify game's server confirms who typed the code (Roblox tells the server who is playing)
+    if (path === "/auth/game" && req.method === "POST") {
+      const key = req.headers.get("x-verify-key") ?? "";
+      const { data: cfg } = await db.from("ah_config").select("value").eq("key", "verify_key_hash").maybeSingle();
+      if (!cfg || !key || (await sha256(key)) !== cfg.value) return fail("Not the Verify game", 401);
+      const body = await req.json().catch(() => ({}));
+      const code = String(body.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      const id = Number(body.userId);
+      if (code.length !== 6 || !Number.isInteger(id) || id <= 0) return fail("Bad request");
+      const { data: row } = await db.from("ah_login_codes").select("code").eq("code", code).is("roblox_id", null)
+        .gt("created_at", new Date(Date.now() - 600_000).toISOString()).maybeSingle();
+      if (!row) return json({ ok: false, message: "That code is wrong or has run out. Get a new one on the website." });
+      const username = String(body.name ?? id).slice(0, 40), display = String(body.display ?? username).slice(0, 40);
+      await db.from("ah_users").upsert({ roblox_id: id, username, display_name: display, last_login: new Date().toISOString() });
+      await db.from("ah_login_codes").update({ roblox_id: id }).eq("code", code);
+      return json({ ok: true, message: "You're signed in. Go back to the website." });
+    }
+
+    // 3. the website checks if its code has been used in game yet
+    if (path === "/auth/poll" && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const pollHash = await sha256(String(body.poll ?? ""));
+      const { data: row } = await db.from("ah_login_codes").select("code, roblox_id, created_at").eq("poll_hash", pollHash).maybeSingle();
+      if (!row || Date.parse(row.created_at) < Date.now() - 600_000) return json({ status: "expired" });
+      if (!row.roblox_id) return json({ status: "waiting" });
+      await db.from("ah_login_codes").delete().eq("code", row.code);
       const session = randomToken(32);
-      await db.from("ah_sessions").insert({ token_hash: await sha256(session), roblox_id: id });
-      return Response.redirect(`${st.return_to}#session=${session}`, 302);
+      await db.from("ah_sessions").insert({ token_hash: await sha256(session), roblox_id: row.roblox_id });
+      return json({ status: "done", session });
     }
 
     // everything below needs a signed-in user

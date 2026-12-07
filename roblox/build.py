@@ -71,3 +71,13 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+def build_verify():
+    v = os.path.join(HERE, "verify")
+    server = item("Script", "VerifyServer", read(os.path.join(v, "VerifyServer.server.luau")))
+    client = item("LocalScript", "VerifyClient", read(os.path.join(v, "VerifyClient.client.luau")))
+    with open(os.path.join(DIST, "AdminHubVerify.rbxmx"), "w", encoding="utf-8") as f:
+        f.write(doc(item("Folder", "AdminHubVerify", None, server + client)))
+    print("Built: AdminHubVerify.rbxmx (VerifyServer -> ServerScriptService, VerifyClient -> StarterPlayerScripts)")
+
+build_verify()

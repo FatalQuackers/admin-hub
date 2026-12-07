@@ -20,8 +20,6 @@
   // ---------- session ----------
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get("session")) { store.set("session", hash.get("session")); history.replaceState(null, "", location.pathname); }
-  const hashError = hash.get("error");
-  if (hashError) history.replaceState(null, "", location.pathname);
   let session = store.get("session");
 
   async function call(path, opts = {}) {
@@ -58,15 +56,41 @@
   const gate = $("#gate"), app = $("#app");
   const gateCard = (title, sub, body) => `<div class="gate-card"><div class="gate-head"><div class="brand"><span class="brand-mark"></span>Admin Hub <span style="opacity:.8;font-weight:600;font-size:12px">by RUSHED</span></div><h1>${title}</h1><p>${sub}</p></div><div class="gate-body">${body}</div></div>`;
 
+  let codeTimer = null;
   function showSignIn() {
-    app.hidden = true; gate.hidden = false;
+    app.hidden = true; gate.hidden = false; clearInterval(codeTimer);
     const configured = !API.includes("YOUR-PROJECT");
-    gate.innerHTML = gateCard("Run your game from anywhere.", "Sign in with the Roblox account that owns your game, or the one your game's owner added as staff.",
-      `${hashError ? `<div class="warn-note">${ic("triangle-alert")}<span>${hashError === "cancelled" ? "Sign-in was cancelled." : "Sign-in didn't work. Please try again."}</span></div>` : ""}
-       ${configured ? `<a class="btn btn-roblox" href="${API}/auth/login?return=${encodeURIComponent(location.origin + location.pathname)}">${ic("square")}Sign in with Roblox</a>`
+    gate.innerHTML = gateCard("Run your game from anywhere.", "Sign in by joining a tiny Roblox game with the account that owns your game, or the one its owner added as staff.",
+      `${configured ? `<button class="btn btn-roblox" id="getcode">${ic("log-in")}Get a sign-in code</button>`
         : `<div class="warn-note">${ic("construction")}<span>The Admin Hub server isn't connected yet. Try the <a href="../demo/">demo</a> in the meantime.</span></div>`}
        <p class="faint" style="font-size:12.5px">Admin Hub only learns your Roblox user ID, username and display name. It never sees your password. <a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a></p>`);
     paint();
+    if (configured) $("#getcode").onclick = startCode;
+  }
+
+  async function startCode() {
+    const btn = $("#getcode"); btn.disabled = true;
+    let r;
+    try { r = await call("/auth/code", { method: "POST", body: "{}" }); }
+    catch (err) { btn.disabled = false; toast("Couldn't get a code", err.message, "triangle-alert"); return; }
+    const place = window.ADMIN_HUB.verifyPlace || r.placeId;
+    const join = place ? `https://www.roblox.com/games/start?placeId=${place}&launchData=${r.code}` : "";
+    gate.innerHTML = gateCard("Join to sign in", "Join the Admin Hub Verify game. Your code fills in by itself, or type it on the screen.",
+      `<div class="signin-code" aria-label="Sign-in code">${r.code.split("").map((c) => `<span>${esc(c)}</span>`).join("")}</div>
+       ${join ? `<a class="btn btn-roblox" href="${join}" target="_blank" rel="noopener">${ic("gamepad-2")}Join Admin Hub Verify</a>` : `<div class="warn-note">${ic("construction")}<span>The Verify game isn't published yet.</span></div>`}
+       <p class="muted" id="codestate" style="display:flex;gap:8px;align-items:center">${ic("loader-circle")}Waiting for you to join… this code works for 10 minutes.</p>
+       <button class="btn btn-ghost btn-sm" id="codeback">${ic("arrow-left")}Back</button>`);
+    paint();
+    $("#codeback").onclick = showSignIn;
+    const started = Date.now();
+    codeTimer = setInterval(async () => {
+      if (Date.now() - started > 600_000) { clearInterval(codeTimer); $("#codestate").textContent = "That code ran out. Go back and get a new one."; return; }
+      try {
+        const p = await fetch(API + "/auth/poll", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ poll: r.poll }) }).then((x) => x.json());
+        if (p.status === "done") { clearInterval(codeTimer); store.set("session", p.session); session = p.session; toast("Signed in", "Welcome to Admin Hub."); boot(); }
+        else if (p.status === "expired") { clearInterval(codeTimer); $("#codestate").textContent = "That code ran out. Go back and get a new one."; }
+      } catch { /* try again next tick */ }
+    }, 2500);
   }
 
   let me = null, games = [];
@@ -379,7 +403,7 @@
     view.innerHTML = `${head("Staff", "The game's owner is always Owner. Roles set here work alongside any you set in game.")}
       ${manage ? `<form class="tile" id="addstaff" style="margin-bottom:14px"><div class="two"><div class="field"><label for="s-user">Roblox username</label><input class="input" id="s-user" placeholder="HelperHannah" autocomplete="off"></div><div class="field"><label for="s-role">Role</label><select class="input" id="s-role">${ROLES.slice(0, 4).filter((r) => G.role === "Owner" || power(r) < power(G.role)).map((r) => `<option>${r}</option>`).join("")}</select></div></div><div><button class="btn btn-accent" type="submit">${ic("user-plus")}Add staff</button></div></form>` : ""}
       <section class="tile"><div class="list"><div class="row-item"><div class="grow"><b>Owner</b><span class="sub">Roblox user ${esc(G.game.ownerId)}</span></div><span class="pill pill-accent">Owner</span></div>${G.staff.map((s) => `<div class="row-item"><div class="grow"><b>${esc(s.username)}</b><span class="sub">${esc(s.role)}</span></div>${manage && (G.role === "Owner" || power(s.role) < power(G.role)) ? `<button class="btn btn-sm btn-danger" data-rm="${s.roblox_id}">Remove</button>` : `<span class="pill">${esc(s.role)}</span>`}</div>`).join("")}</div></section>`;
-    $("#addstaff")?.addEventListener("submit", async (e) => { e.preventDefault(); try { const r = await call(`/games/${gameId}/staff`, { method: "POST", body: JSON.stringify({ username: $("#s-user").value.trim(), role: $("#s-role").value }) }); toast(`${r.user.name} is now ${$("#s-role").value}`, "They can sign in with Roblox to use the panel.", "user-plus"); await poll(false); render(); } catch (err) { toast("Couldn't add them", err.message, "triangle-alert"); } });
+    $("#addstaff")?.addEventListener("submit", async (e) => { e.preventDefault(); try { const r = await call(`/games/${gameId}/staff`, { method: "POST", body: JSON.stringify({ username: $("#s-user").value.trim(), role: $("#s-role").value }) }); toast(`${r.user.name} is now ${$("#s-role").value}`, "They can sign in on this page to use the panel.", "user-plus"); await poll(false); render(); } catch (err) { toast("Couldn't add them", err.message, "triangle-alert"); } });
     $$("[data-rm]").forEach((b) => (b.onclick = async () => { try { await call(`/games/${gameId}/staff/${b.dataset.rm}`, { method: "DELETE" }); toast("Removed from staff", "", "user-minus"); await poll(false); render(); } catch (err) { toast("Couldn't remove", err.message, "triangle-alert"); } }));
   };
   views.settings = () => {
@@ -396,7 +420,7 @@
   $("#switch-game").onclick = () => { stopPolling(); store.set("game", null); showGames(); };
   $("#signout").onclick = signOut;
   $("#theme-toggle").onclick = () => { store.set("theme", theme() === "dark" ? "light" : "dark"); applyTheme(); };
-  (async () => {
+  async function boot() {
     if (!session) return showSignIn();
     try {
       const r = await call("/me");
@@ -404,5 +428,6 @@
       const saved = store.get("game");
       if (saved && games.some((g) => g.id === saved)) openGame(saved); else showGames();
     } catch { /* call() already showed sign-in */ }
-  })();
+  }
+  boot();
 }

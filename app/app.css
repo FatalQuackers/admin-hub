@@ -19,3 +19,8 @@
 .empty-state h3 { color: var(--text); }
 .pending { opacity: .6; }
 .err { color: var(--bad-ink); font-size: 13.5px; }
+.signin-code { display: flex; gap: 8px; justify-content: center; margin: 4px 0 6px; }
+.signin-code span { width: 52px; height: 64px; display: grid; place-items: center; font-size: 30px; font-weight: 800; border-radius: 14px; background: var(--surface-2, rgba(108,71,255,.08)); border: 1.5px solid var(--line-2); box-shadow: var(--ledge); color: var(--accent, #6c47ff); }
+@media (max-width: 420px) { .signin-code span { width: 42px; height: 54px; font-size: 24px; } }
+#codestate svg { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #codestate svg { animation: none; } }
