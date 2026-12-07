@@ -11,7 +11,7 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local Selection = game:GetService("Selection")
 
 local VERSION = "1.0.0"
-local WEBSITE = "fatalquackers.github.io/flare-web-panel"
+local WEBSITE = "fatalquackers.github.io/admin-hub"
 
 -- the module's scripts, filled in by the build step
 local SOURCES = {

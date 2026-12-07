@@ -2,9 +2,9 @@
 
 A browser admin panel for Roblox games. Kick, ban and watch every server from your phone or PC, catch exploiters, read and reply to chat, and keep your staff team in one place.
 
-**Website:** https://fatalquackers.github.io/flare-web-panel/
+**Website:** https://fatalquackers.github.io/admin-hub/
 
-**Live demo:** https://fatalquackers.github.io/flare-web-panel/demo/
+**Live demo:** https://fatalquackers.github.io/admin-hub/demo/
 
 It connects to a game in one of two ways (switch between them with the plug menu in the demo):
 
