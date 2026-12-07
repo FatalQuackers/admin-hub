@@ -1,0 +1,408 @@
+/* Admin Hub by RUSHED: real web panel. Talks to the Admin Hub API; no sample data. */
+{
+  const API = window.ADMIN_HUB.api;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ic = (n) => `<i data-lucide="${n}"></i>`;
+  const paint = () => { try { window.lucide && window.lucide.createIcons(); } catch { /* decorative */ } };
+  const ago = (t) => { const s = Math.round((Date.now() - new Date(t)) / 1000); if (s < 60) return "just now"; const m = Math.round(s / 60); if (m < 60) return `${m} min ago`; const h = Math.round(m / 60); return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`; };
+  const mins = (sec) => { const m = Math.round((sec || 0) / 60); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`; };
+  const ROLES = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
+  const power = (r) => (r ? ROLES.indexOf(r) + 1 : 0);
+  const store = { get: (k) => { try { return localStorage.getItem("ah-" + k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem("ah-" + k) : localStorage.setItem("ah-" + k, v); } catch { /* ignore */ } } };
+
+  // ---------- theme ----------
+  const theme = () => store.get("theme") || "light";
+  const applyTheme = () => { document.documentElement.dataset.theme = theme(); const b = $("#theme-toggle"); if (b) { b.innerHTML = ic(theme() === "dark" ? "sun" : "moon"); paint(); } };
+  applyTheme();
+
+  // ---------- session ----------
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get("session")) { store.set("session", hash.get("session")); history.replaceState(null, "", location.pathname); }
+  const hashError = hash.get("error");
+  if (hashError) history.replaceState(null, "", location.pathname);
+  let session = store.get("session");
+
+  async function call(path, opts = {}) {
+    const r = await fetch(API + path, { ...opts, headers: { "content-type": "application/json", ...(session ? { authorization: `Bearer ${session}` } : {}), ...(opts.headers || {}) } });
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 401) { store.set("session", null); session = null; showSignIn(); throw new Error("Please sign in again"); }
+    if (!r.ok) throw new Error(body.error || `Request failed (${r.status})`);
+    return body;
+  }
+
+  // ---------- toasts & modal ----------
+  function toast(msg, sub, icon = "check-circle-2") {
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.innerHTML = `${ic(icon)}<div>${esc(msg)}${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
+    $("#toasts").appendChild(el); paint();
+    setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 260); }, 4500);
+  }
+  const modalRoot = $("#modal-root");
+  function modal(html, mount, cls = "") {
+    modalRoot.innerHTML = `<div class="modal-wrap"><div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div></div>`;
+    const m = $(".modal", modalRoot);
+    $(".modal-wrap", modalRoot).addEventListener("mousedown", (e) => { if (e.target.classList.contains("modal-wrap")) closeModal(); });
+    $$("[data-close]", m).forEach((b) => (b.onclick = closeModal));
+    mount?.(m); paint();
+    (m.querySelector("[autofocus]") || m.querySelector("input, select, button:not([data-close])"))?.focus();
+    return m;
+  }
+  function closeModal() { const w = $(".modal-wrap", modalRoot); if (!w) return; w.classList.add("closing"); setTimeout(() => (modalRoot.innerHTML = ""), 180); }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+  const mhead = (title, sub) => `<div class="modal-head"><div class="grow"><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ""}</div><button class="icon-btn" data-close aria-label="Close">${ic("x")}</button></div>`;
+
+  // ---------- gate screens ----------
+  const gate = $("#gate"), app = $("#app");
+  const gateCard = (title, sub, body) => `<div class="gate-card"><div class="gate-head"><div class="brand"><span class="brand-mark"></span>Admin Hub <span style="opacity:.8;font-weight:600;font-size:12px">by RUSHED</span></div><h1>${title}</h1><p>${sub}</p></div><div class="gate-body">${body}</div></div>`;
+
+  function showSignIn() {
+    app.hidden = true; gate.hidden = false;
+    const configured = !API.includes("YOUR-PROJECT");
+    gate.innerHTML = gateCard("Run your game from anywhere.", "Sign in with the Roblox account that owns your game, or the one your game's owner added as staff.",
+      `${hashError ? `<div class="warn-note">${ic("triangle-alert")}<span>${hashError === "cancelled" ? "Sign-in was cancelled." : "Sign-in didn't work. Please try again."}</span></div>` : ""}
+       ${configured ? `<a class="btn btn-roblox" href="${API}/auth/login?return=${encodeURIComponent(location.origin + location.pathname)}">${ic("square")}Sign in with Roblox</a>`
+        : `<div class="warn-note">${ic("construction")}<span>The Admin Hub server isn't connected yet. Try the <a href="../demo/">demo</a> in the meantime.</span></div>`}
+       <p class="faint" style="font-size:12.5px">Admin Hub only learns your Roblox user ID, username and display name. It never sees your password. <a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a></p>`);
+    paint();
+  }
+
+  let me = null, games = [];
+  async function showGames(note) {
+    app.hidden = true; gate.hidden = false;
+    gate.innerHTML = gateCard(`Hi, ${esc(me.display)}`, "Pick a game, or connect one you own.",
+      `${note || ""}
+       ${games.length ? `<div class="list" style="gap:8px">${games.map((g) => `<button class="game-row" data-game="${g.id}"><span class="game-ico">${esc(g.name.slice(0, 1).toUpperCase())}</span><span class="grow" style="flex:1"><b>${esc(g.name)}</b><br><span class="sub">${esc(g.role)}</span></span>${ic("chevron-right")}</button>`).join("")}</div>`
+        : `<p class="muted">You haven't connected a game yet.</p>`}
+       <form id="addgame" class="field"><label for="place">Connect a game you own</label><input class="input" id="place" placeholder="Paste the game's link or place ID" autocomplete="off"><small>Only the game's owner, or the owner of its group, can connect it.</small><span class="err" id="adderr"></span><button class="btn btn-accent" type="submit">${ic("plus")}Connect game</button></form>
+       <button class="btn btn-ghost btn-sm" id="gsignout">${ic("log-out")}Sign out</button>`);
+    paint();
+    $$("[data-game]").forEach((b) => (b.onclick = () => openGame(b.dataset.game)));
+    $("#gsignout").onclick = signOut;
+    $("#addgame").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $("#addgame button"); btn.disabled = true; $("#adderr").textContent = "";
+      try {
+        const r = await call("/games", { method: "POST", body: JSON.stringify({ place: $("#place").value }) });
+        games.push(r.game); showKey(r.game, r.key, true);
+      } catch (err) { $("#adderr").textContent = err.message; btn.disabled = false; }
+    };
+  }
+
+  function showKey(game, key, fresh) {
+    app.hidden = true; gate.hidden = false;
+    gate.innerHTML = gateCard(fresh ? `${esc(game.name)} is connected` : "Your new game key", "Now add Admin Hub to the game and paste this key.",
+      `<div class="warn-note">${ic("key-round")}<span>Copy this key now. For safety it's only shown once. Anyone with it can send commands to your servers.</span></div>
+       <div class="key-box"><code id="thekey">${esc(key)}</code><button class="btn" id="copykey">${ic("copy")}Copy</button></div>
+       <ol class="steps">
+         <li><div><b>Get the Studio plugin</b><br><span class="muted"><a href="${esc(window.ADMIN_HUB.plugin)}">Download AdminHubPlugin.rbxmx</a> and drop it in Studio's Plugins folder (Plugins tab, Plugins Folder), then restart Studio.</span></div></li>
+         <li><div><b>Install and paste the key</b><br><span class="muted">Open your game, click Admin Hub on the Plugins tab, click Install, paste the key and click Save. Then click Allow HTTP requests.</span></div></li>
+         <li><div><b>Publish</b><br><span class="muted">New servers show up here within a few seconds of starting.</span></div></li>
+       </ol>
+       <button class="btn btn-accent" id="opengame">${ic("arrow-right")}Open ${esc(game.name)}</button>`);
+    paint();
+    $("#copykey").onclick = async () => { try { await navigator.clipboard.writeText(key); toast("Key copied", "Paste it into the Admin Hub plugin in Studio.", "copy"); } catch { toast("Couldn't copy", "Select the key and copy it yourself.", "info"); } };
+    $("#opengame").onclick = () => openGame(game.id);
+  }
+
+  async function signOut() {
+    try { await call("/auth/logout", { method: "POST" }); } catch { /* already signed out */ }
+    store.set("session", null); store.set("game", null); session = null; stopPolling(); showSignIn();
+  }
+
+  // ---------- the panel ----------
+  let G = null; // live data for the open game
+  let gameId = null, pollTimer = null, failures = 0;
+  const pending = new Map(); // command id -> label
+  const nav = [
+    { id: "home", label: "Home", icon: "house" }, { id: "servers", label: "Servers", icon: "server" }, { id: "players", label: "Players", icon: "users" },
+    { id: "reports", label: "Reports", icon: "flag", count: () => G?.reports.length || "" }, { id: "flags", label: "Anti-exploit", icon: "shield-alert", count: () => G?.flags.length || "" },
+    { id: "commands", label: "Commands", icon: "terminal" }, { id: "chat", label: "Chat", icon: "messages-square" },
+    { id: "activity", label: "Activity", icon: "activity" }, { id: "staff", label: "Staff", icon: "user-cog" }, { id: "settings", label: "Settings", icon: "settings" },
+  ];
+  const tabs = ["home", "servers", "players", "reports", "commands"];
+  const view = $("#view");
+  const current = () => { const v = location.hash.slice(1); return views[v] ? v : "home"; };
+  const can = (rank) => power(G?.role) >= power(rank);
+  const players = () => (G?.servers || []).flatMap((s) => (s.players || []).map((p) => ({ ...p, server: s.job_id })));
+  const serverName = (job) => { const i = (G?.servers || []).findIndex((s) => s.job_id === job); return i >= 0 ? `Server ${i + 1}` : "Left"; };
+
+  async function openGame(id) {
+    gameId = id; store.set("game", id);
+    gate.hidden = true; app.hidden = false;
+    view.innerHTML = `<div class="empty-state">${ic("loader")}<h3>Loading...</h3></div>`; paint();
+    await poll(true);
+    if (!G) return showGames();
+    startPolling();
+  }
+  async function poll(first) {
+    try {
+      G = await call(`/games/${gameId}/live`);
+      failures = 0;
+      $("#conn-dot").style.background = ""; $("#conn-label").textContent = G.servers.length ? `${G.servers.length} server${G.servers.length > 1 ? "s" : ""} live` : "No servers running";
+      if (first) render(); else refresh();
+      checkPending();
+    } catch (e) {
+      failures++;
+      $("#conn-dot").style.background = "var(--bad)"; $("#conn-label").textContent = "Reconnecting...";
+      if (first) { toast("Couldn't open that game", e.message, "triangle-alert"); G = null; }
+    }
+  }
+  const startPolling = () => { stopPolling(); pollTimer = setInterval(() => poll(false), failures > 3 ? 15000 : 4000); };
+  const stopPolling = () => clearInterval(pollTimer);
+
+  async function checkPending() {
+    if (!pending.size) return;
+    try {
+      const { commands } = await call(`/games/${gameId}/commands?ids=${[...pending.keys()].join(",")}`);
+      for (const c of commands) {
+        if (c.status === "done" || c.status === "failed" || c.status === "expired") {
+          const label = pending.get(c.id); pending.delete(c.id);
+          if (c.status === "done") toast(c.message || `${label} done`, serverName(c.job_id), "check-circle-2");
+          else toast(c.status === "expired" ? `${label}: no server picked it up` : `${label} didn't work`, c.message || "The server may have closed.", "triangle-alert");
+        }
+      }
+    } catch { /* try again next poll */ }
+  }
+
+  async function send(name, values, server, label) {
+    try {
+      const { ids } = await call(`/games/${gameId}/commands`, { method: "POST", body: JSON.stringify({ name, values, server }) });
+      ids.forEach((id) => pending.set(id, label || name));
+      toast(`${label || name} sent`, "Waiting for the server to run it...", "send");
+    } catch (e) { toast(`Couldn't send ${label || name}`, e.message, "triangle-alert"); }
+  }
+  // player commands go to whichever server each player is in
+  function sendToPlayers(name, list, values, label) {
+    const byServer = {};
+    for (const p of list) (byServer[p.server] ||= []).push(p.userId);
+    for (const [server, ids] of Object.entries(byServer)) send(name, { ...values, targets: ids }, server, label);
+  }
+
+  function render() { views[current()](); drawShell(); paint(); }
+  function refresh() {
+    const a = document.activeElement;
+    const typing = a && view.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
+    if (!typing && !$(".modal-wrap") && ["home", "servers", "players", "reports", "flags"].includes(current())) { const y = view.scrollTop; views[current()](); view.scrollTop = y; }
+    drawShell(); paint();
+  }
+  function drawShell() {
+    const v = current();
+    $("#nav").innerHTML = nav.map((n) => `<a href="#${n.id}" class="${n.id === v ? "active" : ""}">${ic(n.icon)}${n.label}${n.count ? `<span class="count">${n.count()}</span>` : ""}</a>`).join("");
+    $("#tabbar").innerHTML = nav.filter((n) => tabs.includes(n.id)).map((n) => `<a href="#${n.id}" class="${n.id === v ? "active" : ""}">${ic(n.icon)}${n.label}</a>`).join("");
+    $("#top-title").textContent = nav.find((n) => n.id === v)?.label || "";
+    $("#game-name").textContent = G?.game.name || "Game";
+    $("#me-name").textContent = me?.username || "";
+    $("#me-role").textContent = G?.role || "";
+    $("#me-av").innerHTML = `<span style="display:grid;place-items:center;width:100%;height:100%;background:var(--accent);color:#fff;font-weight:800">${esc((me?.username || "?").slice(0, 2).toUpperCase())}</span>`;
+  }
+  window.addEventListener("hashchange", () => { if (!app.hidden) render(); });
+  const head = (title, sub, right = "") => `<div class="view-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${right}</div>`;
+  const empty = (icon, title, text) => `<div class="empty-state">${ic(icon)}<h3>${title}</h3><p>${text}</p></div>`;
+
+  // ---------- views ----------
+  const views = {};
+  views.home = () => {
+    const ps = players();
+    view.innerHTML = `<div class="bento">
+      <section class="tile hello span-12"><div><h2>${esc(G.game.name)}</h2><p class="muted">You're ${G.role === "Owner" ? "the Owner" : `a ${esc(G.role)}`}. Data updates every few seconds.</p></div>
+        <div class="stat-row"><a class="stat" href="#players" style="text-decoration:none;color:inherit"><small>Players online</small><b>${ps.length}</b></a><a class="stat" href="#servers" style="text-decoration:none;color:inherit"><small>Servers</small><b>${G.servers.length}</b></a><a class="stat" href="#reports" style="text-decoration:none;color:inherit"><small>Open reports</small><b>${G.reports.length}</b></a><a class="stat" href="#flags" style="text-decoration:none;color:inherit"><small>Anti-exploit flags</small><b>${G.flags.length}</b></a></div></section>
+      ${G.servers.length ? "" : `<section class="tile span-12">${empty("server-off", "No servers are running", "Start a server (or press Play in a published game) and it appears here within a few seconds. Not set up yet? Open Settings for the plugin and steps.")}</section>`}
+      <section class="tile span-7"><div class="tile-head"><h3>${ic("activity")}Recent activity</h3><a class="btn btn-sm btn-ghost" href="#activity">See all</a></div>
+        ${G.logs.length ? `<div class="list">${G.logs.slice(0, 8).map(logRow).join("")}</div>` : `<p class="muted">Nothing yet. Commands from the website and from in-game chat show up here.</p>`}</section>
+      <section class="tile span-5"><div class="tile-head"><h3>${ic("flag")}Needs attention</h3></div>
+        ${[...G.reports.map((r) => ({ ...r, k: "report" })), ...G.flags.map((f) => ({ ...f, k: "flag" }))].slice(0, 5).map((e) => `<div class="row-item"><div class="grow"><b>${esc(e.data.name)}</b><span class="sub">${e.k === "report" ? `Reported: ${esc(e.data.reason)}` : `${esc(e.data.type)}: ${esc(e.data.value)}`}, ${ago(e.t)}</span></div><a class="btn btn-sm" href="#${e.k === "report" ? "reports" : "flags"}">Review</a></div>`).join("") || `<p class="muted">All clear.</p>`}</section>
+    </div>`;
+  };
+  const logRow = (l) => `<div class="row-item"><div class="grow"><b>${esc(l.staff)} <span class="muted" style="font-weight:500">${esc(l.action)}${l.target ? ` ${esc(l.target)}` : ""}</span></b><span class="sub">${esc(l.detail || "")}${l.source === "web" ? " (website)" : ""}</span></div><span class="sub">${ago(l.t)}</span></div>`;
+
+  views.servers = () => {
+    const flagged = new Set([...G.reports, ...G.flags].map((e) => e.data.userId));
+    view.innerHTML = `${head("Servers", `${G.servers.length} live. Every dot is a player.`, can("Moderator") && G.servers.length ? `<button class="btn" id="msgall">${ic("megaphone")}Message all servers</button>` : "")}
+      ${G.servers.length ? `<div class="server-grid">${G.servers.map((s, i) => {
+        const count = s.players.length, max = s.max_players || count;
+        let dots = ""; s.players.forEach((p) => (dots += `<i class="dot ${flagged.has(p.userId) ? "flag" : p.role ? "staff" : "on"}"></i>`)); for (let k = count; k < max; k++) dots += `<i class="dot"></i>`;
+        return `<button class="server" data-server="${esc(s.job_id)}"><div class="server-top"><span class="server-name">Server ${i + 1}</span><span class="server-count">${count}<small>/${max}</small></span></div><div class="dots">${dots}</div><div class="server-meta"><span>Up ${mins(s.uptime)}</span><span>${s.locked ? "Locked" : ""}</span></div></button>`;
+      }).join("")}</div>` : empty("server-off", "No servers are running", "They appear here a few seconds after they start.")}`;
+    $$("[data-server]").forEach((b) => (b.onclick = () => openServer(b.dataset.server)));
+    $("#msgall")?.addEventListener("click", () => runner("announce", { server: "all" }));
+  };
+
+  function openServer(job) {
+    const s = G.servers.find((x) => x.job_id === job); if (!s) return;
+    modal(`${mhead(serverName(job), `${s.players.length} players, up ${mins(s.uptime)}, version ${esc(s.version || "?")}`)}<div class="modal-body">
+      <div class="btn-row">${can("Moderator") ? `<button class="btn btn-sm" data-srun="announce">${ic("megaphone")}Message</button><button class="btn btn-sm" data-srun="slowmode">${ic("timer")}Slow mode</button><button class="btn btn-sm" data-srun="countdown">${ic("hourglass")}Countdown</button>` : ""}${can("Admin") ? `<button class="btn btn-sm" data-srun="lock">${ic(s.locked ? "lock-open" : "lock")}${s.locked ? "Unlock" : "Lock"}</button>` : ""}${can("Head Admin") ? `<button class="btn btn-sm btn-danger" data-srun="shutdown">${ic("power")}Shut down</button>` : ""}</div>
+      <div class="list">${s.players.map((p) => playerRow({ ...p, server: job })).join("") || `<p class="muted">Nobody here.</p>`}</div></div>`, (m) => {
+      $$("[data-srun]", m).forEach((b) => (b.onclick = () => { closeModal(); runner(b.dataset.srun, { server: job }); }));
+      bindPlayerButtons(m);
+    }, "modal-lg");
+  }
+
+  const playerRow = (p) => `<div class="row-item"><div class="grow"><b>${esc(p.display || p.name)} <span class="muted" style="font-weight:500">@${esc(p.name)}</span></b><span class="sub">${esc(serverName(p.server))}${p.role ? `, ${esc(p.role)}` : ""}${p.speed != null ? `, moving ${p.speed} studs/s` : ""}</span></div><div class="btn-row" style="flex-wrap:nowrap">${can("Trial Moderator") && !p.role ? `<button class="btn btn-sm hide-sm" data-pact="warn" data-uid="${p.userId}">Warn</button><button class="btn btn-sm" data-pact="kick" data-uid="${p.userId}">Kick</button>` : ""}${can("Moderator") && !p.role ? `<button class="btn btn-sm btn-danger" data-pact="ban" data-uid="${p.userId}">Ban</button>` : ""}${!p.role ? `<button class="icon-btn" data-pact="more" data-uid="${p.userId}" aria-label="More commands">${ic("more-horizontal")}</button>` : ""}</div></div>`;
+  function bindPlayerButtons(root) {
+    $$("[data-pact]", root).forEach((b) => (b.onclick = () => {
+      const p = players().find((x) => String(x.userId) === b.dataset.uid); if (!p) return toast("That player left", "", "info");
+      closeModal();
+      runner(b.dataset.pact === "more" ? null : b.dataset.pact, { players: [p] });
+    }));
+  }
+
+  const playerState = { q: "" };
+  views.players = () => {
+    view.innerHTML = `${head("Players", "Everyone online right now, across every server.", can("Moderator") ? `<button class="btn" id="banname">${ic("user-x")}Ban by username</button>` : "")}
+      <div class="toolbar"><div class="search">${ic("search")}<input type="search" id="pq" placeholder="Search players" value="${esc(playerState.q)}" autocomplete="off" aria-label="Search players"></div></div>
+      <section class="tile" id="plist"></section>`;
+    const draw = () => { const q = playerState.q.toLowerCase(); const list = players().filter((p) => !q || p.name.toLowerCase().includes(q) || (p.display || "").toLowerCase().includes(q)); $("#plist").innerHTML = list.length ? `<div class="list">${list.map(playerRow).join("")}</div>` : empty("users", q ? `No one online matches "${esc(playerState.q)}"` : "No one is online", q ? "To ban someone who isn't online, use Ban by username." : "Players show up here when servers are running."); bindPlayerButtons($("#plist")); paint(); };
+    $("#pq").oninput = (e) => { playerState.q = e.target.value; draw(); };
+    $("#banname")?.addEventListener("click", () => runner("ban", { offline: true }));
+    draw();
+  };
+
+  function eventsView(kind) {
+    const list = kind === "report" ? G.reports : G.flags;
+    view.innerHTML = `${head(kind === "report" ? "Reports" : "Anti-exploit", kind === "report" ? "Reports players sent with ;report in game." : "Movement the game flagged as impossible. Staff decide what to do.")}
+      <section class="tile">${list.length ? list.map((e) => { const online = players().find((p) => p.userId === e.data.userId); return `<div class="report"><div class="report-top"><div><b>${esc(e.data.name)}</b><span class="sub" style="display:block">${kind === "report" ? `Reported by ${esc(e.data.fromName)}` : `${esc(e.data.type)}, ${esc(e.data.value)} (${esc(e.data.limit)}), ${e.data.confidence}% sure`}${online ? `, in ${esc(serverName(online.server))}` : ", not online now"}</span></div><span class="sub">${ago(e.t)}</span></div>${kind === "report" ? `<q>${esc(e.data.reason)}</q>` : ""}
+        <div class="btn-row">${online && can("Trial Moderator") ? `<button class="btn btn-sm" data-ev="kick" data-uid="${online.userId}">${ic("log-out")}Kick</button>` : ""}${can("Moderator") ? `<button class="btn btn-sm btn-danger" data-ev="ban" data-uid="${e.data.userId}" data-name="${esc(e.data.name)}" data-reason="${esc(kind === "report" ? e.data.reason : `Exploiting (${e.data.type})`)}">${ic("ban")}Ban</button>` : ""}<button class="btn btn-sm btn-ghost" data-dismiss="${e.id}">Dismiss</button></div></div>`; }).join("") : empty("check-check", "All clear", "Nothing waiting.")}</section>`;
+    $$("[data-ev]").forEach((b) => (b.onclick = () => {
+      const p = players().find((x) => String(x.userId) === b.dataset.uid);
+      if (b.dataset.ev === "kick" && p) return runner("kick", { players: [p] });
+      runner("ban", p ? { players: [p], reason: b.dataset.reason } : { offline: true, username: b.dataset.name, reason: b.dataset.reason });
+    }));
+    $$("[data-dismiss]").forEach((b) => (b.onclick = async () => { try { await call(`/games/${gameId}/events/${b.dataset.dismiss}/resolve`, { method: "POST" }); toast("Dismissed", "", "check"); poll(false); } catch (e) { toast("Couldn't dismiss", e.message, "triangle-alert"); } }));
+  }
+  views.reports = () => eventsView("report");
+  views.flags = () => eventsView("detection");
+
+  // ---------- commands ----------
+  const CMDS = [
+    { id: "kick", name: "Kick", icon: "log-out", rank: "Trial Moderator", params: ["players", "text"] },
+    { id: "warn", name: "Warn", icon: "triangle-alert", rank: "Trial Moderator", params: ["players", "text"] },
+    { id: "mute", name: "Mute", icon: "mic-off", rank: "Trial Moderator", params: ["players", "minutes"] },
+    { id: "unmute", name: "Unmute", icon: "mic", rank: "Trial Moderator", params: ["players"] },
+    { id: "notify", name: "Private message", icon: "bell", rank: "Trial Moderator", params: ["players", "message"] },
+    { id: "ban", name: "Ban", icon: "ban", rank: "Moderator", params: ["players", "duration", "text"] },
+    { id: "unban", name: "Unban", icon: "rotate-ccw", rank: "Admin", params: ["username"] },
+    { id: "freeze", name: "Freeze", icon: "snowflake", rank: "Moderator", params: ["players"] },
+    { id: "unfreeze", name: "Unfreeze", icon: "sun", rank: "Moderator", params: ["players"] },
+    { id: "heal", name: "Heal", icon: "heart-pulse", rank: "Moderator", params: ["players"] },
+    { id: "respawn", name: "Respawn", icon: "refresh-ccw", rank: "Moderator", params: ["players"] },
+    { id: "speed", name: "Speed", icon: "gauge", rank: "Admin", params: ["players", "speed"] },
+    { id: "jump", name: "Jump power", icon: "arrow-big-up", rank: "Admin", params: ["players", "jump"] },
+    { id: "fly", name: "Fly", icon: "plane", rank: "Admin", params: ["players"] },
+    { id: "god", name: "God mode", icon: "shield", rank: "Admin", params: ["players"] },
+    { id: "invisible", name: "Invisible", icon: "eye-off", rank: "Admin", params: ["players"] },
+    { id: "announce", name: "Announce", icon: "megaphone", rank: "Moderator", params: ["message", "server"] },
+    { id: "countdown", name: "Countdown", icon: "hourglass", rank: "Moderator", params: ["seconds", "label", "server"] },
+    { id: "slowmode", name: "Slow mode", icon: "timer", rank: "Moderator", params: ["slow", "server"] },
+    { id: "time", name: "Time of day", icon: "clock", rank: "Admin", params: ["hour", "server"] },
+    { id: "lock", name: "Lock server", icon: "lock", rank: "Admin", params: ["server1"] },
+    { id: "shutdown", name: "Shut down", icon: "power", rank: "Head Admin", params: ["server1", "text"] },
+  ];
+  views.commands = () => {
+    view.innerHTML = `${head("Commands", "Every command as a button. Your game runs it and checks your role again before it does.")}
+      <div class="cmd-grid">${CMDS.map((c) => { const ok = can(c.rank); return `<div class="cmd-wrap"><button class="cmd ${ok ? "" : "locked"}" data-cmd="${c.id}"><span class="qi">${ic(c.icon)}</span><span style="min-width:0"><b>${c.name}</b><span class="sub">${ok ? c.rank + "+" : "Needs " + c.rank}</span></span></button></div>`; }).join("")}</div>`;
+    $$("[data-cmd]").forEach((b) => (b.onclick = () => runner(b.dataset.cmd, {})));
+  };
+
+  // the form for running one command
+  function runner(cmdId, preset) {
+    if (!cmdId) {
+      const list = CMDS.filter((c) => c.params.includes("players") && can(c.rank));
+      return modal(`${mhead("Run a command", preset.players ? `On @${esc(preset.players[0].name)}` : "")}<div class="modal-body"><div class="cmd-grid">${list.map((c) => `<button class="cmd" data-pick="${c.id}"><span class="qi">${ic(c.icon)}</span><b>${c.name}</b></button>`).join("")}</div></div>`,
+        (m) => $$("[data-pick]", m).forEach((b) => (b.onclick = () => runner(b.dataset.pick, preset))), "modal-lg");
+    }
+    const c = CMDS.find((x) => x.id === cmdId);
+    if (!can(c.rank)) return toast(`${c.name} needs ${c.rank}`, "Ask your game's Owner or a Head Admin.", "lock");
+    let picked = [...(preset.players || [])];
+    const offline = preset.offline && c.id === "ban";
+    const field = (p) => {
+      if (p === "players") return offline ? `<div class="field"><label for="f-username">Roblox username</label><input class="input" id="f-username" value="${esc(preset.username || "")}" placeholder="TurboDuck12" autocomplete="off" autofocus><small>They don't need to be online. A running server applies the ban.</small></div>`
+        : `<div class="field picker"><span class="lbl">Players</span><div class="picked" id="picked"></div><div class="search">${ic("search")}<input id="f-pq" placeholder="Search players online" autocomplete="off"></div><div class="pick-results" id="f-pr"></div></div>`;
+      if (p === "text") return `<div class="field"><label for="f-text">Reason</label><input class="input" id="f-text" value="${esc(preset.reason || "")}" maxlength="200" placeholder="${c.id === "shutdown" ? "Updating the game, please rejoin" : "What did they do?"}" autocomplete="off"><small>Players see this after Roblox's text filter.</small></div>`;
+      if (p === "message") return `<div class="field"><label for="f-text">Message</label><input class="input" id="f-text" maxlength="200" placeholder="Double coins weekend starts now!" autocomplete="off" autofocus><small>Players see this after Roblox's text filter.</small></div>`;
+      if (p === "label") return `<div class="field"><label for="f-text">Label</label><input class="input" id="f-text" maxlength="60" placeholder="Race starts in" autocomplete="off"></div>`;
+      if (p === "username") return `<div class="field"><label for="f-username">Roblox username</label><input class="input" id="f-username" placeholder="TurboDuck12" autocomplete="off" autofocus></div>`;
+      if (p === "duration") return `<div class="field"><span class="lbl">Ban length</span><div class="dur-grid">${[["1 hour", 3600], ["1 day", 86400], ["7 days", 604800], ["Permanent", -1]].map(([l, v], i) => `<button type="button" data-dur="${v}" aria-pressed="${i === 1}" ${v === -1 && !can("Head Admin") ? "disabled title='Head Admin or Owner only'" : ""}>${l}</button>`).join("")}</div></div>
+        <div class="set-row"><div><b>Ban alt accounts too</b><span class="sub muted">Roblox blocks accounts it links to this player.</span></div><label class="switch"><input type="checkbox" id="f-alts"><span></span></label></div>`;
+      const nums = { minutes: ["Minutes", 1, 120, 10], speed: ["Walk speed", 0, 200, 16], jump: ["Jump power", 0, 300, 50], seconds: ["Seconds", 3, 600, 10], slow: ["Seconds between messages (0 = off)", 0, 60, 5], hour: ["Hour", 0, 24, 14] }[p];
+      if (nums) return `<div class="field"><label for="f-num">${nums[0]}</label><div class="range-row"><input type="range" id="f-num" min="${nums[1]}" max="${nums[2]}" value="${nums[3]}"><output>${nums[3]}</output></div></div>`;
+      if (p === "server" || p === "server1") return `<div class="field"><label for="f-server">Server</label><select class="input" id="f-server">${p === "server" ? `<option value="all">All servers (${G.servers.length})</option>` : ""}${G.servers.map((s, i) => `<option value="${esc(s.job_id)}" ${preset.server === s.job_id ? "selected" : ""}>Server ${i + 1} (${s.players.length} players)</option>`).join("")}</select></div>`;
+      return "";
+    };
+    modal(`${mhead(c.name, `${c.rank} or higher`)}<form class="modal-body" id="rf">${c.params.map(field).join("")}<div class="modal-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-accent" type="submit">${ic(c.icon)}${c.name}</button></div></form>`, (m) => {
+      const drawPicked = () => { const box = $("#picked", m); if (!box) return; box.innerHTML = picked.map((p) => `<span class="pill">${esc(p.name)}<button type="button" data-unpick="${p.userId}" aria-label="Remove">×</button></span>`).join("") || `<span class="muted" style="font-size:13px">No one picked yet</span>`; $$("[data-unpick]", box).forEach((b) => (b.onclick = () => { picked = picked.filter((p) => String(p.userId) !== b.dataset.unpick); drawPicked(); })); };
+      drawPicked();
+      const pq = $("#f-pq", m);
+      if (pq) pq.oninput = () => { const q = pq.value.toLowerCase(); const res = q ? players().filter((p) => !p.role && !picked.some((x) => x.userId === p.userId) && (p.name.toLowerCase().includes(q) || (p.display || "").toLowerCase().includes(q))).slice(0, 8) : []; $("#f-pr", m).innerHTML = res.map((p) => `<button type="button" data-p="${p.userId}"><span><b>${esc(p.display || p.name)}</b> <span class="muted">@${esc(p.name)}</span></span><span class="muted" style="margin-left:auto;font-size:12.5px">${esc(serverName(p.server))}</span></button>`).join(""); $$("[data-p]", m).forEach((b) => (b.onclick = () => { const p = players().find((x) => String(x.userId) === b.dataset.p); if (p) picked.push(p); pq.value = ""; $("#f-pr", m).innerHTML = ""; drawPicked(); pq.focus(); })); };
+      $$("[data-dur]", m).forEach((b) => (b.onclick = () => $$("[data-dur]", m).forEach((x) => x.setAttribute("aria-pressed", x === b))));
+      const r = $("#f-num", m); if (r) r.oninput = () => (r.nextElementSibling.textContent = r.value);
+      $("#rf", m).onsubmit = (e) => {
+        e.preventDefault();
+        const values = {};
+        const text = $("#f-text", m)?.value.trim() ?? "";
+        if (text) values.text = text;
+        if (r) values.number = Number(r.value);
+        const dur = $("[data-dur][aria-pressed=true]", m); if (dur) values.duration = Number(dur.dataset.dur);
+        if ($("#f-alts", m)) values.alts = $("#f-alts", m).checked;
+        if ((c.id === "announce" || c.id === "notify") && !text) return toast("Write a message first", "", "pencil");
+        const server = $("#f-server", m)?.value;
+        const uname = $("#f-username", m)?.value.trim();
+        if (c.params.includes("username") || offline) {
+          if (!/^[A-Za-z0-9_]{3,20}$/.test(uname || "")) return toast("Enter a Roblox username", "3 to 20 letters, numbers or underscores.", "pencil");
+          values.username = uname; closeModal(); return send(c.id, values, G.servers[0]?.job_id || "any", `${c.name} ${uname}`);
+        }
+        if (c.params.includes("players")) {
+          if (!picked.length) return toast("Pick at least one player", "", "user-round-x");
+          closeModal(); return sendToPlayers(c.id, picked, values, `${c.name} ${picked.map((p) => p.name).join(", ")}`);
+        }
+        closeModal(); send(c.id, values, server, c.name);
+      };
+    });
+  }
+
+  // ---------- chat, activity, staff, settings ----------
+  let chatAfter = 0, chatTimer = null, chatLines = [];
+  views.chat = () => {
+    view.innerHTML = `${head("Chat", "Filtered chat from every server, if your game shares it. Turn on ShareChatWithWeb in the Admin Hub Settings script. Messages are kept for 7 days.")}<section class="tile" style="padding:6px"><div class="feed" id="feed"></div></section>`;
+    const draw = () => { const box = $("#feed"); if (!box) return clearInterval(chatTimer); box.innerHTML = chatLines.length ? chatLines.slice(-150).reverse().map((c) => `<div class="fmsg"><time>${new Date(c.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time><span></span><div class="txt"><b>${esc(c.data.name)}</b><span class="pill">${esc(serverName(c.server))}</span> ${esc(c.data.text)}</div><div class="acts">${can("Trial Moderator") ? `<button class="btn btn-sm" data-cuid="${c.data.userId}">Warn</button>` : ""}</div></div>`).join("") : empty("message-square-off", "No chat yet", "Either nobody has talked, or chat sharing is off in your game."); $$("[data-cuid]", box).forEach((b) => (b.onclick = () => { const p = players().find((x) => String(x.userId) === b.dataset.cuid); p ? runner("warn", { players: [p] }) : toast("They left", "", "info"); })); paint(); };
+    const load = async () => { try { const { chat } = await call(`/games/${gameId}/chat?after=${chatAfter}`); if (chat.length) { chatLines.push(...chat); chatAfter = chat.at(-1).id; } draw(); } catch { /* next time */ } };
+    clearInterval(chatTimer); chatTimer = setInterval(() => (current() === "chat" ? load() : clearInterval(chatTimer)), 4000); load();
+  };
+  views.activity = () => {
+    view.innerHTML = `${head("Activity", "Everything staff did, in game and on the website. Staff can't edit it.")}<section class="tile" id="acts">${empty("loader", "Loading...", "")}</section>`;
+    call(`/games/${gameId}/logs`).then(({ logs }) => { const el = $("#acts"); if (el) { el.innerHTML = logs.length ? `<div class="list">${logs.map(logRow).join("")}</div>` : empty("activity", "Nothing yet", "Actions show up here."); paint(); } }).catch((e) => toast("Couldn't load activity", e.message, "triangle-alert"));
+  };
+  views.staff = () => {
+    const manage = can("Head Admin");
+    view.innerHTML = `${head("Staff", "The game's owner is always Owner. Roles set here work alongside any you set in game.")}
+      ${manage ? `<form class="tile" id="addstaff" style="margin-bottom:14px"><div class="two"><div class="field"><label for="s-user">Roblox username</label><input class="input" id="s-user" placeholder="HelperHannah" autocomplete="off"></div><div class="field"><label for="s-role">Role</label><select class="input" id="s-role">${ROLES.slice(0, 4).filter((r) => G.role === "Owner" || power(r) < power(G.role)).map((r) => `<option>${r}</option>`).join("")}</select></div></div><div><button class="btn btn-accent" type="submit">${ic("user-plus")}Add staff</button></div></form>` : ""}
+      <section class="tile"><div class="list"><div class="row-item"><div class="grow"><b>Owner</b><span class="sub">Roblox user ${esc(G.game.ownerId)}</span></div><span class="pill pill-accent">Owner</span></div>${G.staff.map((s) => `<div class="row-item"><div class="grow"><b>${esc(s.username)}</b><span class="sub">${esc(s.role)}</span></div>${manage && (G.role === "Owner" || power(s.role) < power(G.role)) ? `<button class="btn btn-sm btn-danger" data-rm="${s.roblox_id}">Remove</button>` : `<span class="pill">${esc(s.role)}</span>`}</div>`).join("")}</div></section>`;
+    $("#addstaff")?.addEventListener("submit", async (e) => { e.preventDefault(); try { const r = await call(`/games/${gameId}/staff`, { method: "POST", body: JSON.stringify({ username: $("#s-user").value.trim(), role: $("#s-role").value }) }); toast(`${r.user.name} is now ${$("#s-role").value}`, "They can sign in with Roblox to use the panel.", "user-plus"); await poll(false); render(); } catch (err) { toast("Couldn't add them", err.message, "triangle-alert"); } });
+    $$("[data-rm]").forEach((b) => (b.onclick = async () => { try { await call(`/games/${gameId}/staff/${b.dataset.rm}`, { method: "DELETE" }); toast("Removed from staff", "", "user-minus"); await poll(false); render(); } catch (err) { toast("Couldn't remove", err.message, "triangle-alert"); } }));
+  };
+  views.settings = () => {
+    const owner = G.role === "Owner";
+    view.innerHTML = `${head("Settings", "")}<div class="bento">
+      <section class="tile span-6"><div class="tile-head"><h3>${ic("key-round")}Game key</h3></div><p class="muted">Your key ends in <code>${esc(G.game.keyHint)}</code>. It's only shown in full when it's made.</p>${owner ? `<div><button class="btn" id="rotate">${ic("refresh-cw")}Make a new key</button></div><p class="faint" style="font-size:12.5px">The old key stops working straight away. Paste the new one into the plugin and publish.</p>` : `<p class="faint">Only the Owner can make a new key.</p>`}</section>
+      <section class="tile span-6"><div class="tile-head"><h3>${ic("puzzle")}Set up in Studio</h3></div><ol class="steps"><li><div><a href="${esc(window.ADMIN_HUB.plugin)}">Download the Admin Hub plugin</a> and put it in Studio's Plugins folder.</div></li><li><div>In your game, click Admin Hub, Install, paste your key and allow HTTP requests.</div></li><li><div>Publish. Servers appear here within seconds.</div></li></ol></section>
+      ${owner ? `<section class="tile span-12"><div class="tile-head"><h3>${ic("unplug")}Disconnect</h3></div><p class="muted">Removes this game, its staff list, activity and reports from Admin Hub. Your game keeps working in game only.</p><div><button class="btn btn-danger" id="disconnect">${ic("trash-2")}Disconnect ${esc(G.game.name)}</button></div></section>` : ""}</div>`;
+    $("#rotate")?.addEventListener("click", () => modal(`${mhead("Make a new key?", "")}<div class="modal-body"><p class="muted">The old key stops working straight away. Servers won't connect until you paste the new key and publish.</p><div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn btn-accent" id="ok">Make new key</button></div></div>`, (m) => { $("#ok", m).onclick = async () => { try { const { key } = await call(`/games/${gameId}/key`, { method: "POST" }); closeModal(); stopPolling(); showKey({ id: gameId, name: G.game.name }, key, false); } catch (e) { toast("Couldn't make a key", e.message, "triangle-alert"); } }; }));
+    $("#disconnect")?.addEventListener("click", () => modal(`${mhead(`Disconnect ${esc(G.game.name)}?`, "")}<div class="modal-body"><p class="muted">This deletes its staff list, activity and reports from Admin Hub and can't be undone.</p><div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn btn-danger" id="ok">Disconnect</button></div></div>`, (m) => { $("#ok", m).onclick = async () => { try { await call(`/games/${gameId}`, { method: "DELETE" }); closeModal(); stopPolling(); games = games.filter((g) => g.id !== gameId); store.set("game", null); showGames(); toast("Game disconnected", "", "unplug"); } catch (e) { toast("Couldn't disconnect", e.message, "triangle-alert"); } }; }));
+  };
+
+  // ---------- boot ----------
+  $("#switch-game").onclick = () => { stopPolling(); store.set("game", null); showGames(); };
+  $("#signout").onclick = signOut;
+  $("#theme-toggle").onclick = () => { store.set("theme", theme() === "dark" ? "light" : "dark"); applyTheme(); };
+  (async () => {
+    if (!session) return showSignIn();
+    try {
+      const r = await call("/me");
+      me = r.user; games = r.games;
+      const saved = store.get("game");
+      if (saved && games.some((g) => g.id === saved)) openGame(saved); else showGames();
+    } catch { /* call() already showed sign-in */ }
+  })();
+}

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Hub</title>
+<meta name="description" content="Admin Hub by RUSHED: run your Roblox game from any browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../demo/styles.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+
+<!-- signed out, picking a game, or setting one up -->
+<section id="gate" class="gate" hidden></section>
+
+<!-- the panel for one game -->
+<div id="app" class="app" hidden>
+  <aside class="sidebar">
+    <div class="side-top">
+      <div class="me"><span class="me-av" id="me-av"></span><div class="me-text"><b id="me-name"></b><span class="pill" id="me-role"></span></div></div>
+      <button class="search-btn" id="switch-game" type="button"><i data-lucide="gamepad-2"></i><span id="game-name">Game</span><i data-lucide="chevrons-up-down"></i></button>
+    </div>
+    <nav class="nav" aria-label="Main" id="nav"></nav>
+    <div class="side-foot">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Admin Hub</span></div>
+      <div class="conn"><span class="live-dot" id="conn-dot"></span><span id="conn-label">Connecting...</span></div>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="top-title" id="top-title"></div>
+      <div class="top-right">
+        <button class="icon-btn" id="theme-toggle" aria-label="Switch to dark mode"><i data-lucide="moon"></i></button>
+        <button class="btn btn-sm" id="signout"><i data-lucide="log-out"></i><span class="hide-sm">Sign out</span></button>
+      </div>
+    </header>
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+  <nav class="tabbar" aria-label="Main (mobile)" id="tabbar"></nav>
+</div>
+
+<div id="modal-root"></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<script src="../demo/lucide.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

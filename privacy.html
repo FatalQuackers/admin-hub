@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy | Admin Hub by RUSHED</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>.doc{padding:56px 0 80px}.doc h1{font-size:clamp(32px,4vw,44px);font-weight:800;letter-spacing:-.02em}.doc h2{font-size:20px;margin:32px 0 8px}.doc p,.doc li{color:var(--muted);max-width:68ch}.doc ul{padding-left:20px;display:grid;gap:6px}.doc .updated{color:var(--faint);margin-top:8px}</style>
+</head>
+<body>
+<header class="nav"><div class="wrap nav-in"><a class="logo" href="./"><span class="mark" aria-hidden="true"></span>Admin Hub<span class="by">by RUSHED</span></a><a class="btn btn-accent btn-sm" href="app/" style="margin-left:auto">Open Admin Hub</a></div></header>
+<main class="wrap narrow doc">
+<h1>Privacy</h1>
+<p class="updated">Last updated 7 December 2026</p>
+<p>Admin Hub is a moderation tool made by RUSHED for people who run Roblox games. This page explains what it stores and why. It's written to be read in a couple of minutes.</p>
+<h2>When you sign in</h2>
+<p>You sign in with Roblox. Roblox tells Admin Hub your user ID, username and display name, and nothing else. Admin Hub never sees your password. We use the Roblox sign-in only to learn who you are, then ask Roblox to forget the permission straight away.</p>
+<h2>What game owners connect</h2>
+<p>When a game owner connects a game, Admin Hub stores the game's name and ID, its staff list (Roblox user IDs, usernames and roles), and a scrambled copy of the game key. We never store the key itself.</p>
+<h2>What game servers send</h2>
+<ul>
+<li>A list of who is in each server right now (user ID, username, display name, staff role, rough position and speed). This is replaced every few seconds and removed when the server closes.</li>
+<li>Staff activity, for example who kicked or banned whom and why.</li>
+<li>Reports players send in game, and movement the anti-exploit flags.</li>
+<li>Chat, only if the game owner turns this on. Only text that has already passed Roblox's text filter is sent, and it's deleted after 7 days.</li>
+</ul>
+<h2>What we don't do</h2>
+<ul>
+<li>We don't sell or share data with anyone.</li>
+<li>We don't use it for ads or tracking.</li>
+<li>We don't collect email addresses, real names, or anything from outside the game.</li>
+</ul>
+<h2>Where it's kept</h2>
+<p>Data is kept on Supabase, our database host. Staff activity, reports and flags stay until the game owner disconnects the game, which deletes them.</p>
+<h2>Your choices</h2>
+<p>Players who want their data removed from a game's history can ask that game's owner, who can disconnect the game, or contact RUSHED and we'll remove it.</p>
+<h2>Contact</h2>
+<p>Questions? Open an issue on <a href="https://github.com/FatalQuackers/flare-web-panel/issues">Admin Hub's GitHub</a>.</p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><p>Admin Hub is made by RUSHED. Roblox is a trademark of Roblox Corporation; Admin Hub isn't affiliated with or endorsed by Roblox.</p><div class="foot-links"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></div></div></footer>
+</body>
+</html>
