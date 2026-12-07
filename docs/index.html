@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developer docs | Admin Hub by RUSHED</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../site.css">
+<style>.doc{padding:56px 0 80px}.doc h1{font-size:clamp(32px,4vw,44px);font-weight:800;letter-spacing:-.02em}.doc h2{font-size:20px;margin:32px 0 8px}.doc p,.doc li{color:var(--muted);max-width:68ch}.doc ul{padding-left:20px;display:grid;gap:6px}.doc .updated{color:var(--faint);margin-top:8px}.doc code{font-size:.92em;background:var(--tile-2,rgba(108,71,255,.08));padding:1px 6px;border-radius:6px}.doc pre{background:var(--tile-2,rgba(108,71,255,.06));border:1px solid var(--line,#e2dff0);border-radius:14px;padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.55;max-width:none}.doc pre code{background:none;padding:0}.doc table{border-collapse:collapse;width:100%;font-size:14.5px;margin:10px 0}.doc th,.doc td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line,#e2dff0);vertical-align:top}.doc th{font-weight:700}.doc td{color:var(--muted)}.toc a{margin-right:14px}</style>
+</head>
+<body>
+<header class="nav"><div class="wrap nav-in"><a class="logo" href="../"><span class="mark" aria-hidden="true"></span>Admin Hub<span class="by">by RUSHED</span></a><a class="btn btn-accent btn-sm" href="../app/" style="margin-left:auto">Open Admin Hub</a></div></header>
+<main class="wrap narrow doc">
+<h1>Developer docs</h1>
+<p class="updated">Last updated 8 December 2026</p>
+<p>Admin Hub can be driven by AI tools, bots and your own scripts. There are three ways in: the <b>MCP server</b> for AI tools, the <b>HTTP API</b> for bots and scripts, and the <b>Bridge</b> for connecting your game's own admin system.</p>
+<p class="toc"><a href="#mcp">MCP for AI tools</a><a href="#api">HTTP API</a><a href="#bridge">Bridge for your admin system</a></p>
+
+<h2 id="keys">API keys</h2>
+<p>On the Admin Hub website, open your game, go to <b>Settings &gt; Developer API keys</b> and click <b>Make key</b>. You pick its role, up to your own and at most Head Admin. The key is shown once. It works for that one game, and it stops working as soon as you remove it or lose your own access. Keys can read and run commands, but can never change staff, keys or disconnect the game.</p>
+
+<h2 id="mcp">MCP for AI tools</h2>
+<p>The Admin Hub MCP server lets Claude, and any other tool that supports MCP, see your servers and players, read chat and activity, look players up and run commands, including your game's own bridged ones. Every command still checks the key's role, and your game checks it again.</p>
+<ol>
+<li>Install <a href="https://nodejs.org/">Node.js</a> 18 or newer.</li>
+<li>Download <a href="https://github.com/FatalQuackers/admin-hub/raw/main/mcp/admin-hub-mcp.mjs">admin-hub-mcp.mjs</a>. It's one file with nothing else to install.</li>
+<li>Add it to your AI tool's MCP settings. In Claude Desktop that's Settings &gt; Developer &gt; Edit config:</li>
+</ol>
+<pre><code>{
+  "mcpServers": {
+    "admin-hub": {
+      "command": "node",
+      "args": ["C:/Users/you/Downloads/admin-hub-mcp.mjs"],
+      "env": { "ADMIN_HUB_KEY": "ahk_..." }
+    }
+  }
+}</code></pre>
+<p>Tools it gives the AI: <code>overview</code>, <code>list_players</code>, <code>look_up_player</code>, <code>list_commands</code>, <code>run_command</code>, <code>run_game_command</code>, <code>read_chat</code>, <code>activity</code> and <code>dismiss</code>. Try asking: "Who's online and is anyone reported?"</p>
+
+<h2 id="api">HTTP API</h2>
+<p>Base URL: <code>https://ddaxsaaqljibhhatyhpz.supabase.co/functions/v1/ah-api/v1</code>. Send your key as <code>Authorization: Bearer ahk_...</code>. Requests and replies are JSON. Errors come back as <code>{"error": "..."}</code>.</p>
+<table>
+<tr><th>Request</th><th>What it does</th></tr>
+<tr><td><code>GET /live</code></td><td>Everything at once: servers with players, open reports, anti-exploit flags, recent activity, staff and your game's bridged commands.</td></tr>
+<tr><td><code>GET /servers</code></td><td>Live servers and who's in each.</td></tr>
+<tr><td><code>GET /chat?after=ID</code></td><td>Filtered chat from every server, newer than a message id.</td></tr>
+<tr><td><code>GET /logs</code></td><td>Staff activity from the game and the website.</td></tr>
+<tr><td><code>GET /search?q=NAME</code></td><td>Look up any Roblox username or user ID.</td></tr>
+<tr><td><code>GET /players/USERID</code></td><td>One player's profile, reports, flags, chat and staff history.</td></tr>
+<tr><td><code>POST /commands</code></td><td>Run a command. Returns <code>{"ids": [...]}</code>.</td></tr>
+<tr><td><code>GET /commands?ids=1,2</code></td><td>Status of commands: queued, sent, done, failed or expired, with the game's message.</td></tr>
+<tr><td><code>POST /events/ID/resolve</code></td><td>Mark a report or flag as dealt with.</td></tr>
+</table>
+<p>Running a command takes a name, its values, and a server. Use a server id from <code>/servers</code>, <code>"all"</code> for every server, or <code>"any"</code> for whichever checks in first. Player commands take <code>targets</code>, a list of user IDs in that server.</p>
+<pre><code>curl -X POST "$BASE/commands" -H "Authorization: Bearer ahk_..." -H "Content-Type: application/json" \
+  -d '{"name":"warn","server":"SERVER_ID","values":{"targets":[123456789],"text":"Please stop spamming"}}'</code></pre>
+<p>Built-in commands and their values: <code>kick</code>, <code>warn</code> (text), <code>mute</code> (number = minutes), <code>unmute</code>, <code>notify</code> (text), <code>ban</code> (duration in seconds, -1 permanent; text; alts), <code>unban</code> (username), <code>freeze</code>, <code>unfreeze</code>, <code>heal</code>, <code>respawn</code>, <code>speed</code> and <code>jump</code> (number), <code>fly</code>, <code>god</code>, <code>invisible</code>, <code>announce</code> and <code>say</code> (text), <code>countdown</code> (number, text), <code>slowmode</code> (number), <code>time</code> (number = hour), <code>lock</code>, <code>shutdown</code> (text). Each needs the same role as on the website.</p>
+<p>Your game's own commands (see Bridge) run as <code>"name":"bridge"</code> with <code>"values":{"cmd":"CommandName","args":{...}}</code>. Their names and fields are in <code>gameCommands</code> from <code>/live</code>.</p>
+
+<h2 id="bridge">Bridge for your admin system</h2>
+<p>If your game already has its own admin panel, the Bridge lets the Admin Hub website show its commands and run them through your code. It can also put what your staff do in that panel into Admin Hub's activity log. Add a server script, or a block at the end of your admin script:</p>
+<pre><code>local Bridge = require(game.ServerScriptService.AdminHub.Bridge)
+
+Bridge.addCommand({
+    name = "GiveCoins",
+    label = "Give coins",
+    system = "My Admin",          -- groups the commands on the website
+    help = "Adds coins to players",
+    rank = "Admin",               -- Admin Hub role needed
+    params = {
+        { key = "players", kind = "players" },
+        { key = "amount", kind = "number", label = "Coins", min = 1, max = 1000000, default = 100 },
+        { key = "kind", kind = "choice", label = "Type", options = { "Gold", "Gems" } },
+    },
+    run = function(by, args)      -- by = { userId, name, role } from the website
+        for _, userId in args.players do
+            -- give args.amount coins of args.kind to that player here
+        end
+        return true, "Gave " .. args.amount .. " coins"
+    end,
+})
+
+-- when staff use your own panel, send it to Admin Hub's activity:
+Bridge.log(staffPlayer, "Gave coins", targetPlayer.Name, "500")</code></pre>
+<p>Field kinds are <code>players</code>, <code>text</code> (always run through Roblox's text filter unless you set <code>filter = false</code>), <code>number</code> (clamped to min and max), <code>bool</code> and <code>choice</code> (must be one of the options). Admin Hub checks the role on the website and again in your game before calling <code>run</code>.</p>
+<p>The <code>fatalAdmin</code> connection used in RUSHED's own games is a full example of a real admin system: <a href="https://github.com/FatalQuackers/admin-hub/blob/main/roblox/integrations/fatalAdmin.luau">roblox/integrations/fatalAdmin.luau</a>.</p>
+
+<h2>Limits and safety</h2>
+<ul>
+<li>Commands expire after 2 minutes if no server picks them up.</li>
+<li>Every player-facing message goes through Roblox's text filter in the game.</li>
+<li>Keep keys secret. If one leaks, remove it in Settings and make a new one.</li>
+</ul>
+</main>
+<footer class="foot"><div class="wrap foot-in"><p>Admin Hub is made by RUSHED. Roblox is a trademark of Roblox Corporation; Admin Hub isn't affiliated with or endorsed by Roblox.</p><div class="foot-links"><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a></div></div></footer>
+</body>
+</html>

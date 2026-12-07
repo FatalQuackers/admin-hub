@@ -1577,7 +1577,7 @@ function Bridge.describe()
 		local params = {}
 		for _, p in d.params do
 			table.insert(params, {
-				key = p.key, kind = p.kind, label = p.label, min = p.min, max = p.max,
+				key = p.key, kind = p.kind, label = p.label or (p.kind == "players" and "Players" or p.key), min = p.min, max = p.max,
 				default = p.default, options = p.options, placeholder = p.placeholder,
 			})
 		end

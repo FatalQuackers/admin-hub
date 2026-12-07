@@ -54,3 +54,8 @@ button.row-item.linkish { display: flex; width: 100%; align-items: center; gap: 
 .composer { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr) auto; gap: 8px; padding: 8px; border-top: 1px solid var(--line); }
 .fmsg.staff .txt b { color: var(--accent-text); }
 @media (max-width: 560px) { .composer { grid-template-columns: 1fr auto; } .composer select { grid-column: 1 / -1; } }
+
+/* developer keys */
+.codebox { background: var(--tile-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 12.5px; overflow-x: auto; white-space: pre; margin: 0 0 10px; }
+.keybox { display: flex; gap: 8px; align-items: center; background: var(--tile-2); border: 1.5px solid var(--line-2); border-radius: 12px; padding: 8px 8px 8px 14px; margin-bottom: 10px; }
+.keybox code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }

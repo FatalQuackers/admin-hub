@@ -145,6 +145,22 @@ async function describeGameStaff(gameId: string) {
   };
 }
 
+// developer API keys live in ah_config as apikey:<sha256 of the key>
+type ApiKey = { gameId: string; name: string; role: string; createdBy: number; lastUsed: string | null; hash: string };
+async function apiKeyFrom(key: string): Promise<ApiKey | null> {
+  if (!/^ahk_[A-Za-z0-9_-]{20,80}$/.test(key)) return null;
+  const hash = await sha256(key);
+  const { data } = await db.from("ah_config").select("value").eq("key", `apikey:${hash}`).maybeSingle();
+  if (!data) return null;
+  let v: any; try { v = JSON.parse(data.value); } catch { return null; }
+  // note when it was last used, at most every 10 minutes
+  if (!v.lastUsed || Date.now() - Date.parse(v.lastUsed) > 600_000) {
+    v.lastUsed = new Date().toISOString();
+    await db.from("ah_config").update({ value: JSON.stringify(v) }).eq("key", `apikey:${hash}`);
+  }
+  return { ...v, hash };
+}
+
 async function headshots(ids: number[]): Promise<Record<number, string>> {
   if (!ids.length) return {};
   const r = await robloxJson(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids.join(",")}&size=150x150&format=Png&isCircular=false`);
@@ -211,8 +227,23 @@ Deno.serve(async (req) => {
       return json({ status: "done", session });
     }
 
-    // everything below needs a signed-in user
-    const user = await currentUser(req);
+    // ----- developer API: a key made on the website stands in for its maker, for one game -----
+    // Authorization: Bearer ahk_...  and paths under /v1/ (for example GET /v1/live, POST /v1/commands)
+    const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    let apiKey: ApiKey | null = null;
+    if (bearer.startsWith("ahk_")) {
+      apiKey = await apiKeyFrom(bearer);
+      if (!apiKey) return fail("That API key isn't valid. Make a new one on the Admin Hub website.", 401);
+      if (parts[0] !== "v1") return fail("API keys work on /v1/ paths", 404);
+      const allowed = ["live", "servers", "chat", "logs", "commands", "players", "search", "events"];
+      if (!allowed.includes(parts[1] ?? "")) return fail("Not available with an API key", 404);
+      parts.splice(0, 1, "games", apiKey.gameId);
+    }
+
+    // everything below needs a signed-in user (or an API key)
+    const user = apiKey
+      ? { id: apiKey.createdBy, username: `${apiKey.name} (API)`, display: apiKey.name, token: "" }
+      : await currentUser(req);
     if (!user) return fail("Please sign in", 401);
 
     if (path === "/auth/logout" && req.method === "POST") {
@@ -282,7 +313,10 @@ Deno.serve(async (req) => {
 
     // ----- one game -----
     if (parts[0] === "games" && parts[1]) {
-      const { game, role } = await roleIn(parts[1], user.id);
+      const looked = await roleIn(parts[1], user.id);
+      const game = looked.game;
+      // an API key never has more than its maker has now, or the role it was made with
+      const role = apiKey ? (power(looked.role) < power(apiKey.role) ? looked.role : apiKey.role) : looked.role;
       if (!game || !role) return fail("You don't have access to this game", 403);
       const gid = game.id as string;
       const sub = parts[2] ?? "";
@@ -299,6 +333,42 @@ Deno.serve(async (req) => {
         await db.from("ah_games").update({ key_hash: await sha256(key), key_hint: key.slice(-4) }).eq("id", gid);
         await log(gid, user.username, "New game key");
         return json({ key });
+      }
+
+      if (sub === "servers" && req.method === "GET") {
+        const { data } = await db.from("ah_servers").select("job_id, place_id, players, max_players, uptime, locked, version, last_seen")
+          .eq("game_id", gid).gte("last_seen", new Date(Date.now() - 30_000).toISOString()).order("job_id");
+        return json({ servers: data ?? [] });
+      }
+
+      // developer API keys (website only: Owner and Head Admins)
+      if (sub === "apikeys") {
+        if (apiKey) return fail("Not available with an API key", 404);
+        if (!(role === "Owner" || role === "Head Admin")) return fail("Only the Owner and Head Admins manage API keys", 403);
+        const { data: rows } = await db.from("ah_config").select("key, value").like("key", "apikey:%");
+        const mine = (rows ?? []).map((r) => { try { return { id: r.key.slice(7, 19), ...JSON.parse(r.value) }; } catch { return null; } }).filter((k) => k && k.gameId === gid);
+        if (req.method === "GET") return json({ keys: mine.map(({ id, name, role: r, hint, createdByName, createdAt, lastUsed }) => ({ id, name, role: r, hint, createdByName, createdAt, lastUsed })) });
+        if (req.method === "POST") {
+          const body = await req.json().catch(() => ({}));
+          const name = String(body.name ?? "").trim().slice(0, 40);
+          const keyRole = String(body.role ?? "");
+          if (!name) return fail("Give the key a name, like \"Claude\" or \"Discord bot\"");
+          if (!ROLES.slice(0, 4).includes(keyRole)) return fail("Pick a role up to Head Admin");
+          if (power(keyRole) > power(role)) return fail("A key can't have a higher role than yours", 403);
+          if (mine.length >= 10) return fail("A game can have up to 10 keys. Remove one first.");
+          const key = "ahk_" + randomToken(32);
+          const hash = await sha256(key);
+          await db.from("ah_config").insert({ key: `apikey:${hash}`, value: JSON.stringify({ gameId: gid, name, role: keyRole, createdBy: user.id, createdByName: user.username, createdAt: new Date().toISOString(), hint: key.slice(-4), lastUsed: null }) });
+          await log(gid, user.username, "New API key", name, keyRole);
+          return json({ key, id: hash.slice(0, 12) });
+        }
+        if (req.method === "DELETE" && parts[3]) {
+          const target = mine.find((k) => k.id === parts[3]);
+          if (!target) return json({ ok: true });
+          await db.from("ah_config").delete().like("key", `apikey:${parts[3]}%`);
+          await log(gid, user.username, "Remove API key", target.name);
+          return json({ ok: true });
+        }
       }
 
       if (sub === "live" && req.method === "GET") {
