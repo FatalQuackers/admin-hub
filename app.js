@@ -1,4 +1,4 @@
-/* Flare Web Panel prototype (Exe 6 style). Everything runs on sample data in the browser. */
+/* Flare Web prototype (Exe 6 style). Everything runs on sample data in the browser. */
 (() => {
   "use strict";
   const D = window.FWP;
@@ -29,11 +29,12 @@
   const defaults = {
     onboarded: false, accent: "#2f45ff", theme: "dark", density: "comfortable", game: "pd", edition: "exe6",
     favorites: ["kick", "ban", "warn", "announce", "teleport", "speed", "freeze", "countdown"],
-    custom: [], overrides: {}, perms: null, panelName: "Flare Web Panel", notifyReports: true, showDots: true,
+    custom: [], overrides: {}, perms: null, panelName: "Flare Web", notifyReports: true, showDots: true,
   };
   let S = { ...defaults };
   try { S = { ...defaults, ...JSON.parse(localStorage.getItem("fwp2") || "{}") }; } catch { /* storage unavailable */ }
   if (!S.perms) S.perms = JSON.parse(JSON.stringify(D.defaultPerms));
+  if (S.panelName === "Flare Web Panel") S.panelName = "Flare Web";
   const save = () => { try { localStorage.setItem("fwp2", JSON.stringify(S)); } catch { /* storage unavailable */ } };
 
   const ME = D.staffBy("DemoAdmin");
@@ -50,7 +51,7 @@
     r.style.setProperty("--accent-ink", lum > 0.62 ? "#111" : "#fff");
     r.dataset.theme = S.theme;
     r.dataset.density = S.density;
-    $("#panel-name").textContent = S.panelName || "Flare Web Panel";
+    $("#panel-name").textContent = S.panelName || "Flare Web";
   }
 
   // ---------- data access ----------
@@ -119,6 +120,7 @@
     D.addBan(p, length, reason || "No reason given", ME.name, 0, opts);
     closeReports(p, "Banned");
     log("Ban", p.user, `${reason || "No reason given"} (${length.toLowerCase()})`, s?.name);
+    discordPost("bans", `@${p.user} banned (${length.toLowerCase()})`, [`Reason: ${reason || "No reason given"}`, `By: @${ME.name}`]);
   }
   function unban(p) {
     p.banned = null;
@@ -171,8 +173,8 @@
   const head = (title, sub, opts = {}) => `<div class="modal-head">${opts.back ? `<button class="icon-btn" data-back aria-label="Back">${ic("chevron-left")}</button>` : ""}${opts.lead || ""}<div class="grow"><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ""}</div><button class="icon-btn" data-close aria-label="Close">${ic("x")}</button></div>`;
 
   // ---------- player card (Exe 6 style) ----------
-  function openPlayer(id, page = "main") {
-    const st = { id, page, dur: "1 day", alts: false, universe: true };
+  function openPlayer(id, page = "main", prefill = null) {
+    const st = { id, page, dur: "1 day", alts: false, universe: true, prefill };
     const render = {
       html: () => playerHtml(st),
       mount: (m) => playerMount(m, st),
@@ -228,10 +230,10 @@
       const durs = ["1 hour", "1 day", "3 days", "7 days", "30 days", "Permanent"];
       return `${h}<form class="modal-body" id="pform">
         <p class="muted" style="margin-top:-6px">Restricts @${esc(p.user)} from joining. Saved with Roblox's Ban API, so it follows them into every server.</p>
-        <div class="field"><label for="f-reason">Reason</label><input class="input" id="f-reason" placeholder="Type here..." autocomplete="off" autofocus><small>Shown to the player when they try to join.</small></div>
+        <div class="field"><label for="f-reason">Reason</label><input class="input" id="f-reason" placeholder="Type here..." autocomplete="off" autofocus value="${esc(st.prefill?.reason || "")}"><small>Shown to the player when they try to join.</small></div>
         <div class="field"><label for="f-note">Moderator note</label><textarea class="input" id="f-note" placeholder="Only staff can see this"></textarea></div>
         <div class="field"><span class="lbl">Duration</span><div class="dur-grid">${durs.map((d) => `<button type="button" data-dur="${d}" aria-pressed="${st.dur === d}" ${d === "Permanent" && !hasPerm("permban") ? "disabled title='Your role cannot give permanent bans'" : ""}>${d}</button>`).join("")}</div></div>
-        <div class="field"><label for="f-ev">Evidence</label><input class="input" id="f-ev" placeholder="Link to a clip or screenshot" autocomplete="off"></div>
+        <div class="field"><label for="f-ev">Evidence</label><input class="input" id="f-ev" placeholder="Link to a clip or screenshot" autocomplete="off" value="${esc(st.prefill?.evidence || "")}"></div>
         <div class="set-row"><div><b>Ban alt accounts too</b><span class="sub muted">Roblox blocks accounts it links to this player.</span></div><label class="switch"><input type="checkbox" id="f-alts" ${st.alts ? "checked" : ""}><span></span></label></div>
         <div class="set-row"><div><b>Every place in this experience</b><span class="sub muted">Not just ${esc(game().name)}'s start place.</span></div><label class="switch"><input type="checkbox" id="f-uni" ${st.universe ? "checked" : ""}><span></span></label></div>
         <div class="modal-actions"><button type="button" class="btn" data-back>Cancel</button><button class="btn btn-accent" type="submit">${ic("ban")}Ban @${esc(p.user)}</button></div>
@@ -273,7 +275,7 @@
     $$("[data-pa]", m).forEach((b) => (b.onclick = () => {
       const a = b.dataset.pa;
       if (a === "unban") { unban(p); toast(`Revoked @${p.user}'s ban`, "They can join again."); refresh(); return drawModal(); }
-      if (a === "spectate") { log("Spectate", p.user, "", serverById(p.server)?.name); toast(`Spectating @${p.user}`, "Opens their view in your Roblox client when you're in game."); return; }
+      if (a === "spectate") return openSpectate(p.id);
       if (a === "commands") { closeModal(); return openRunner(null, { players: [p.id] }); }
       if (a === "share") { postChat(ME.name, `Sharing @${p.user}`, p.id); toast("Shared to Team Connect", "Every staff member online can see it."); return; }
       if (a === "ban" && !hasPerm("ban")) return toast("Your role can't ban", "Ask a Head Admin to change Roles in Customize.", "lock");
@@ -394,8 +396,8 @@
       const needText = ["announce", "notify", "unban"].includes(c.id);
       const ti = c.params.findIndex((x) => x.type === "text");
       if (needText && !String(vals[ti] || "").trim()) { toast(`Add a ${c.params[ti].label.toLowerCase()} first`, "", "pencil"); return $(`#prm-${ti}`, m)?.focus(); }
-      execute(c, st.players.map(P), vals);
       closeModal();
+      execute(c, st.players.map(P), vals);
       refresh();
     };
   }
@@ -420,6 +422,7 @@
       case "announce": announcements.unshift({ type: "Banner", text, target: srvName(vals[1]), t: now(), game: S.game }); log("Announce", "", text, srvName(vals[1])); return toast(`Announced to ${srvName(vals[1])}`, viaLine(), "megaphone");
       case "lock": { const s = serverById(vals[0]); s.locked = !s.locked; log(s.locked ? "Lock server" : "Unlock server", "", "", s.name); return toast(`${s.locked ? "Locked" : "Unlocked"} ${s.name}`, s.locked ? "No one new can join until you unlock it." : "Players can join again.", s.locked ? "lock" : "lock-open"); }
       case "shutdown": return shutdown(serverById(vals[0]));
+      case "spectate": return openSpectate(ps[0].id);
       default: {
         const detail = c.params.map((x, i) => (x.type === "player" ? null : x.type === "server" ? srvName(vals[i]) : x.type === "slider" ? `${x.label} ${vals[i]}${x.unit || ""}` : vals[i])).filter(Boolean).join(", ");
         log(c.name, ps.map((p) => p.user).join(", "), detail, ps[0] ? serverById(ps[0].server)?.name : "");
@@ -432,6 +435,7 @@
     s.players.forEach((id, i) => { const t = others[i % others.length]; P(id).server = t.id; t.players.push(id); });
     D.servers[S.game] = servers().filter((x) => x !== s);
     log("Shutdown", "", `${s.players.length} players moved`, s.name);
+    discordPost("shutdowns", `${s.name} shut down`, [`${s.players.length} players moved to other servers`, `By: @${ME.name}`]);
     toast(`Shut down ${s.name}`, "Players were moved to other servers.", "power");
   }
 
@@ -541,11 +545,12 @@
   const playerHist = Array.from({ length: 30 }, (_, i) => Math.round(150 + Math.sin(i / 4) * 12 + D.rand() * 8));
   const view = $("#view");
   const nav = [
-    { sep: "Overview" }, { id: "home", label: "Home", icon: "house" }, { id: "servers", label: "Servers", icon: "server" },
+    { sep: "Overview" }, { id: "home", label: "Home", icon: "house" }, { id: "servers", label: "Servers", icon: "server" }, { id: "map", label: "Live map", icon: "map" }, { id: "analytics", label: "Analytics", icon: "chart-no-axes-combined" },
     { sep: "Moderation" }, { id: "people", label: "People", icon: "users" }, { id: "reports", label: "Reports", icon: "flag", count: () => openReports().length || "" },
+    { id: "detections", label: "Anti-exploit", icon: "shield-alert", count: () => openDets().length || "" }, { id: "chat", label: "Live chat", icon: "messages-square" },
     { id: "bans", label: "Bans", icon: "ban" }, { id: "activity", label: "Activities", icon: "activity" },
-    { sep: "Tools" }, { id: "commands", label: "Commands", icon: "terminal" }, { id: "announce", label: "Announcements", icon: "megaphone" }, { id: "team", label: "Team Connect", icon: "messages-square" },
-    { sep: "Settings" }, { id: "customize", label: "Customize", icon: "palette" }, { id: "connection", label: "Game connection", icon: "plug" },
+    { sep: "Tools" }, { id: "commands", label: "Commands", icon: "terminal" }, { id: "announce", label: "Announcements", icon: "megaphone" }, { id: "team", label: "Team Connect", icon: "message-circle" },
+    { sep: "Settings" }, { id: "customize", label: "Customize", icon: "palette" }, { id: "integrations", label: "Integrations", icon: "bot" }, { id: "connection", label: "Game connection", icon: "plug" },
   ];
   const tabs = [{ id: "home", label: "Home", icon: "house" }, { id: "servers", label: "Servers", icon: "server" }, { id: "people", label: "People", icon: "users" }, { id: "commands", label: "Commands", icon: "terminal" }, { id: "more", label: "More", icon: "menu" }];
   const views = {};
@@ -595,9 +600,17 @@
         <div class="tile-head"><h3>${ic("activity")}Recent activity</h3><a class="btn btn-sm btn-ghost" href="#activity">See all</a></div>
         <div class="list">${D.audit.filter((a) => a.game === S.game).slice(0, 5).map((a) => `<div class="row-item">${av(D.staffBy(a.staff)?.look || ME.look)}<div class="grow"><b><span>${esc(a.staff)}</span> <span class="muted" style="font-weight:500">${esc(a.action.toLowerCase())}${a.target ? ` @${esc(a.target)}` : ""}</span></b><span class="sub">${esc(a.detail || a.server)}</span></div><span class="sub">${ago(a.t)}</span></div>`).join("")}</div>
       </section>
-      <section class="tile span-5">
+      <section class="tile span-5" id="home-staff">
         <div class="tile-head"><h3>${ic("users-round")}Staff online</h3><a class="btn btn-sm btn-ghost" href="#team">Team Connect</a></div>
-        <div class="list">${staffOn.map((s) => { const sv = servers().find((x) => x.staff.includes(s.name)); return `<div class="row-item">${av(s.look)}<div class="grow"><b>${esc(s.name)}${s.me ? " (you)" : ""}</b><span class="sub">${sv ? `In ${esc(sv.name)}` : s.me ? "On the web panel" : "In another game"}</span></div><span class="pill ${s.me ? "pill-accent" : ""}">${esc(s.rank)}</span></div>`; }).join("")}</div>
+        <div class="list">${staffOn.map((s) => { const sv = servers().find((x) => x.staff.includes(s.name)); return `<div class="row-item">${av(s.look)}<div class="grow"><b>${esc(s.name)}${s.me ? " (you)" : ""}</b><span class="sub">${sv ? `In ${esc(sv.name)}` : s.me ? "On Flare Web" : "In another game"}</span></div><span class="pill ${s.me ? "pill-accent" : ""}">${esc(s.rank)}</span></div>`; }).join("")}</div>
+      </section>
+      <section class="tile span-7">
+        <div class="tile-head"><h3>${ic("shield-alert")}Anti-exploit</h3><a class="btn btn-sm btn-ghost" href="#detections">Review</a></div>
+        ${openDets().length ? `<div class="list">${openDets().slice(0, 3).map((d) => { const p = P(d.player); return `<div class="row-item"><button class="who-btn grow" data-player="${p.id}">${av(p.look)}<div><b>${esc(p.display)} <span class="pill pill-bad" style="margin-left:4px">${detTypes[d.type].label}</span></b><span class="sub">${esc(d.value)}, ${d.conf}% sure, ${ago(d.t)}</span></div></button>${p.server ? `<button class="btn btn-sm" data-run="spectate" data-pl="${p.id}">${ic("eye")}Watch</button>` : ""}</div>`; }).join("")}</div>` : empty("shield-check", "No flags", "Flare Web is watching every server.")}
+      </section>
+      <section class="tile span-5">
+        <div class="tile-head"><h3>${ic("messages-square")}Live chat</h3><a class="btn btn-sm btn-ghost" href="#chat">Open</a></div>
+        <div class="chatlog">${F.feed.filter((m) => m.game === S.game).slice(-5).reverse().map((m) => `<div><time>${timeStr(m.t)}</time><span><b>${esc(P(m.player).display)}</b> ${esc(m.text)}</span></div>`).join("")}</div>
       </section>
     </div>`;
   };
@@ -607,17 +620,17 @@
     view.innerHTML = `${viewHead("Servers", `${totalOnline()} players across ${ss.length} live servers. Every dot is a player; select a server to manage it.`, `<button class="btn" data-run="announce">${ic("megaphone")}Message all servers</button>`)}
       <div class="server-grid">${ss.map((s) => {
         const count = s.players.length + s.staff.length;
-        const rep = s.players.some(reported);
+        const rep = s.players.some((id) => reported(id) || detected(id));
         let dots = "";
         if (S.showDots) {
           s.staff.forEach(() => (dots += `<i class="dot staff"></i>`));
-          s.players.forEach((id) => (dots += `<i class="dot ${reported(id) ? "flag" : "on"} ${P(id).fresh ? "new" : ""}"></i>`));
+          s.players.forEach((id) => (dots += `<i class="dot ${reported(id) || detected(id) ? "flag" : "on"} ${P(id).fresh ? "new" : ""}"></i>`));
           for (let k = count; k < s.max; k++) dots += `<i class="dot"></i>`;
         }
         return `<button class="server ${rep ? "rep" : ""}" data-server="${s.id}" aria-label="${esc(s.name)}, ${count} of ${s.max} players${rep ? ", has a reported player" : ""}">
           <div class="server-top"><span class="server-name">${esc(s.name)}</span><span class="server-count">${count}<small>/${s.max}</small></span></div>
           ${S.showDots ? `<div class="dots" aria-hidden="true">${dots}</div>` : `<div style="height:6px;background:var(--tile-2);border-radius:9px;overflow:hidden"><div style="height:100%;width:${(count / s.max) * 100}%;background:var(--accent)"></div></div>`}
-          <div class="server-meta"><span>Up ${mins(s.uptime)}</span><span>${s.locked ? "Locked" : count >= s.max ? "Full" : rep ? "Reported" : s.staff.length ? "Staff here" : ""}</span></div>
+          <div class="server-meta"><span>Up ${mins(s.uptime)}</span><span>${s.locked ? "Locked" : count >= s.max ? "Full" : rep ? "Flagged" : s.staff.length ? "Staff here" : ""}</span></div>
         </button>`;
       }).join("")}</div>
       ${S.showDots ? `<div class="legend"><span><i style="background:#c9cdd6"></i>Player</span><span><i style="background:var(--bad)"></i>Reported</span><span><i style="background:var(--accent)"></i>Staff</span><span><i style="background:var(--tile-2)"></i>Empty slot</span></div>` : ""}`;
@@ -891,7 +904,7 @@
         <section class="tile span-6"><div class="tile-head"><h3>${ic("list-checks")}${exe ? `Setup with ${editions[e]}` : "Setup with the Bridge module"}</h3></div>
           <ol class="steps">${exe ? `
             <li><div><b>Open ${editions[e]} in Studio</b><br><span class="muted">Click the ${editions[e]} plugin. On the floating panel, choose Apps.</span></div></li>
-            <li><div><b>Turn on Flare Web Panel</b><br><span class="muted">One click. It checks you own the game, then adds the web panel to your ${editions[e]} install.</span></div></li>
+            <li><div><b>Turn on Flare Web</b><br><span class="muted">One click. It checks you own the game, then adds the web panel to your ${editions[e]} install.</span></div></li>
             <li><div><b>Publish the game</b><br><span class="muted">New servers connect on their own. Your ${editions[e]} roles show up under Customize.</span></div></li>` : `
             <li><div><b>Insert the Bridge module</b><br><span class="muted">Drop it into ServerScriptService. It works like a plugin and doesn't change your game.</span></div></li>
             <li><div><b>Fill in the adapter</b><br><span class="muted">Tell the Bridge which function in your own panel handles each command, like the example.</span></div></li>
@@ -900,7 +913,7 @@
         </section>
         <section class="tile span-6"><div class="tile-head"><h3>${ic("code-xml")}${exe ? `${editions[e]} settings` : "Adapter for your own panel"}</h3></div>
           ${exe ? `<pre><span class="c">-- Added for you by ${editions[e]} Apps</span>
-WebPanel = {
+FlareWeb = {
   Enabled = <span class="k">true</span>,
   GameKey = <span class="s">"fwp_live_••••••••"</span>,
   UseExeRoles = <span class="k">true</span>,
@@ -933,6 +946,388 @@ Bridge.setup({
   views.more = () => {
     view.innerHTML = `${viewHead("More", "")}<section class="tile"><div class="more-list">${nav.filter((n) => !n.sep && !tabs.some((t) => t.id === n.id)).map((n) => `<a href="#${n.id}">${ic(n.icon)}${n.label}${n.count && n.count() ? `<span class="count">${n.count()}</span>` : ""}<i data-lucide="chevron-right" class="chev"></i></a>`).join("")}</div></section>`;
   };
+
+  // =====================================================================
+  // New in Flare Web: live map + spectate, anti-exploit, live chat,
+  // analytics and Discord. All simulated from the sample data.
+  // =====================================================================
+  const F = { dets: [], feed: [], discord: [], did: 1, mid: 1 };
+  S.det = Object.assign({ speed: { on: true, limit: 32 }, fly: { on: true, limit: 3 }, teleport: { on: true, limit: 150 }, noclip: { on: true }, autoKick: false, autoKickConf: 95, notify: true }, S.det || {});
+  S.discord = Object.assign({ connected: false, server: "Parcel Dash Staff", channel: "#mod-alerts", events: { reports: true, bans: true, exploits: true, shutdowns: false }, commands: true }, S.discord || {});
+  const detected = (id) => F.dets.some((d) => d.player === id && d.status === "open" && !P(id).banned);
+  const openDets = () => F.dets.filter((d) => d.game === S.game && d.status === "open" && !P(d.player).banned);
+
+  // ---------- maps ----------
+  const MAPS = {};
+  (function buildMaps() {
+    const r = D.rand;
+    const blocks = [];
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 6; col++) {
+      if (r() < 0.12) continue;
+      const w = 110 + r() * 40, h = 90 + r() * 40;
+      blocks.push({ x: 30 + col * 160 + r() * 14, y: 30 + row * 148 + r() * 12, w, h, tall: r() < 0.3 });
+    }
+    MAPS.pd = { w: 1000, h: 640, kind: "city", blocks };
+    MAPS.fa = { w: 1000, h: 640, kind: "sea", islands: [
+      { x: 230, y: 200, r: 120, name: "Starter" }, { x: 620, y: 150, r: 95, name: "Frostbite" }, { x: 800, y: 420, r: 110, name: "Ember" },
+      { x: 420, y: 470, r: 100, name: "Moonfall" }, { x: 120, y: 520, r: 60, name: "Forsaken" },
+    ] };
+  })();
+  function randPoint(game) {
+    const m = MAPS[game];
+    if (m.kind === "city") { const b = D.pick(m.blocks); return { x: b.x + 12 + D.rand() * (b.w - 24), y: b.y + 12 + D.rand() * (b.h - 24) }; }
+    const i = D.pick(m.islands); const a = D.rand() * Math.PI * 2, d = Math.sqrt(D.rand()) * i.r * 0.85;
+    return { x: i.x + Math.cos(a) * d, y: i.y + Math.sin(a) * d };
+  }
+  function posOf(p) {
+    if (!p.pos) { p.pos = randPoint(p.game); p.tgt = randPoint(p.game); p.trail = []; p.spd = 0; p.tool = D.pick(D.games.find((g) => g.id === p.game).tools); p.hp = 100; }
+    return p.pos;
+  }
+  function stepPositions() {
+    online().forEach((p) => {
+      const o = posOf(p);
+      const prev = { x: o.x, y: o.y };
+      if (p.cheat === "teleport" && D.rand() < 0.25) { const t = randPoint(p.game); o.x = t.x; o.y = t.y; }
+      else {
+        const sp = p.cheat === "speed" ? 70 : p.cheat === "fly" ? 45 : 12 + (p.id % 7) * 2.5;
+        const dx = p.tgt.x - o.x, dy = p.tgt.y - o.y, dist = Math.hypot(dx, dy);
+        if (dist < sp) { o.x = p.tgt.x; o.y = p.tgt.y; p.tgt = p.cheat === "fly" || p.cheat === "noclip" ? { x: 40 + D.rand() * 920, y: 40 + D.rand() * 560 } : randPoint(p.game); }
+        else { o.x += (dx / dist) * sp; o.y += (dy / dist) * sp; }
+      }
+      p.spd = Math.round((Math.hypot(o.x - prev.x, o.y - prev.y) * 0.5) / 0.7);
+      p.height = p.cheat === "fly" ? 30 + Math.round(D.rand() * 50) : Math.round(D.rand() * 6);
+      p.trail.push({ x: o.x, y: o.y }); if (p.trail.length > 14) p.trail.shift();
+    });
+  }
+  function mapBase(game) {
+    const m = MAPS[game];
+    if (m.kind === "city") {
+      return `<rect width="1000" height="640" fill="#15171b"/>
+        <g stroke="#1f2228" stroke-width="2">${Array.from({ length: 7 }, (_, i) => `<line x1="${i * 160 + 15}" y1="0" x2="${i * 160 + 15}" y2="640"/>`).join("")}${Array.from({ length: 5 }, (_, i) => `<line x1="0" y1="${i * 148 + 18}" x2="1000" y2="${i * 148 + 18}"/>`).join("")}</g>
+        ${m.blocks.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10" fill="${b.tall ? "#30343c" : "#262930"}" stroke="#3a3f48" stroke-width="2"/><rect x="${b.x + 10}" y="${b.y + 10}" width="${b.w * 0.3}" height="${b.h * 0.22}" rx="4" fill="#1d2025"/>`).join("")}`;
+    }
+    return `<defs><radialGradient id="sea" cx="50%" cy="40%" r="80%"><stop offset="0" stop-color="#123a5c"/><stop offset="1" stop-color="#0b1e33"/></radialGradient></defs>
+      <rect width="1000" height="640" fill="url(#sea)"/>
+      ${m.islands.map((i) => `<circle cx="${i.x}" cy="${i.y}" r="${i.r + 14}" fill="#d8c38f" opacity=".85"/><circle cx="${i.x}" cy="${i.y}" r="${i.r}" fill="${i.name === "Frostbite" ? "#cfe3ee" : i.name === "Ember" ? "#6b3b2a" : i.name === "Moonfall" ? "#3d3a63" : "#3f6b45"}"/><text x="${i.x}" y="${i.y + i.r + 40}" text-anchor="middle" fill="#8fb1cc" font-size="22" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">${i.name}</text>`).join("")}`;
+  }
+  function dotsHtml(s, hl) {
+    const staffDots = s.staff.map((n, i) => { const pt = { x: 120 + i * 60, y: 90 }; return `<g class="mdot staff" style="transform:translate(${pt.x}px,${pt.y}px)"><circle r="10"/><text y="-18" text-anchor="middle">${esc(n)}</text></g>`; }).join("");
+    return staffDots + s.players.map((id) => { const p = P(id), o = posOf(p), f = reported(id) || detected(id); return `<g class="mdot ${f ? "flag" : ""} ${hl === id ? "hl" : ""}" data-player="${id}" data-mid="${id}" style="transform:translate(${o.x}px,${o.y}px)">${f ? `<circle class="ring" r="10"/>` : ""}<circle r="${hl === id ? 12 : 9}"/><text y="-18" text-anchor="middle">${esc(p.user)}</text></g>`; }).join("");
+  }
+  const mapSvg = (s, hl, id) => `<svg class="map-svg" id="${id}" viewBox="0 0 1000 640" role="img" aria-label="Live map of ${esc(s.name)}">${mapBase(s.game)}${hl ? `<polyline class="map-trail" id="${id}-trail" points=""/>` : ""}<g class="dots" data-ids="${s.players.join(",")}">${dotsHtml(s, hl)}</g></svg>`;
+  function updateMap(svg, s, hl) {
+    if (!svg || !s) return;
+    const g = $(".dots", svg);
+    const ids = s.players.join(",");
+    if (g.dataset.ids !== ids) { g.dataset.ids = ids; g.innerHTML = dotsHtml(s, hl); return; }
+    $$("[data-mid]", g).forEach((el) => { const o = posOf(P(+el.dataset.mid)); el.style.transform = `translate(${o.x}px,${o.y}px)`; });
+    if (hl) { const t = $(`#${svg.id}-trail`); const p = P(hl); if (t && p.trail) t.setAttribute("points", p.trail.map((q) => `${q.x},${q.y}`).join(" ")); }
+  }
+
+  // ---------- spectate ----------
+  function openSpectate(id) {
+    const p = P(id);
+    if (!p.server) return toast(`@${p.user} isn't in a server`, "You can only spectate players who are online.", "eye-off");
+    log("Spectate", p.user, "", serverById(p.server)?.name);
+    openModal({
+      html: () => {
+        const s = serverById(p.server);
+        if (!s) return `${head("Player left", "")}<div class="modal-body">${empty("log-out", `@${esc(p.user)} left the game`, "Spectating stopped.")}</div>`;
+        return `${head(`Spectating ${esc(p.display)}`, `@${esc(p.user)} in ${esc(s.name)}`, { lead: av(p.look) })}
+          <div class="modal-body">
+            <div class="map-wrap">${mapSvg(s, p.id, "specmap")}<div class="map-legend"><span class="live-tag">Live</span><span>Dashed line: last 10 seconds</span></div></div>
+            <div class="spec-tiles">
+              <div class="ptile"><small>Speed</small><b id="sp-speed">0</b></div>
+              <div class="ptile"><small>Height</small><b id="sp-height">0</b></div>
+              <div class="ptile"><small>Health</small><b>${p.hp || 100}</b></div>
+              <div class="ptile"><small>Holding</small><b>${esc(p.tool || "Nothing")}</b></div>
+            </div>
+            <div class="info-sec"><div class="sec-label">${ic("message-square-text")}Their chat</div><div class="chatlog" id="sp-chat">${p.chat.slice(-4).map((c) => `<div><time>${timeStr(c.t)}</time><span>${esc(c.text)}</span></div>`).join("")}</div></div>
+            <div class="btn-row"><button class="btn btn-sm" data-run="warn" data-pl="${p.id}">${ic("triangle-alert")}Warn</button><button class="btn btn-sm" data-run="freeze" data-pl="${p.id}">${ic("snowflake")}Freeze</button><button class="btn btn-sm" data-run="kick" data-pl="${p.id}">${ic("log-out")}Kick</button><button class="btn btn-sm btn-danger" data-pban="${p.id}">${ic("ban")}Ban</button></div>
+            <p class="faint" style="font-size:12.5px">Built from live server data. In the real product, "Watch in Roblox" would jump your Roblox client to their camera.</p>
+          </div>`;
+      },
+      mount: () => updateSpec(),
+    }, { cls: "modal-lg" });
+    modalState.spec = id;
+  }
+  function updateSpec() {
+    const p = P(modalState?.spec);
+    if (!p) return;
+    const s = serverById(p.server);
+    if (!s) return drawModal();
+    updateMap($("#specmap"), s, p.id);
+    const lim = S.det.speed.limit;
+    const sp = $("#sp-speed"); if (sp) { sp.textContent = `${p.spd || 0} studs/s`; sp.classList.toggle("bad", (p.spd || 0) > lim); }
+    const h = $("#sp-height"); if (h) { h.textContent = `${p.height || 0} studs`; h.classList.toggle("bad", (p.height || 0) > 20); }
+  }
+
+  // ---------- anti-exploit ----------
+  const detTypes = {
+    speed: { label: "Speed", icon: "gauge", reason: "Exploiting (speed)" },
+    fly: { label: "Fly", icon: "plane", reason: "Exploiting (fly)" },
+    teleport: { label: "Teleport", icon: "zap", reason: "Exploiting (teleport)" },
+    noclip: { label: "Noclip", icon: "ghost", reason: "Exploiting (noclip)" },
+  };
+  function detMeasure(type) {
+    if (type === "speed") return [`${D.int(55, 120)} studs/s`, `limit ${S.det.speed.limit}`];
+    if (type === "fly") return [`In the air ${(D.int(50, 140) / 10).toFixed(1)}s`, `limit ${S.det.fly.limit}s`];
+    if (type === "teleport") return [`Moved ${D.int(180, 900)} studs in 0.1s`, `limit ${S.det.teleport.limit}`];
+    return [`Walked through ${D.int(2, 6)} walls`, "limit 0"];
+  }
+  function makeDetection(gameId, ageMin) {
+    const types = Object.keys(detTypes).filter((t) => S.det[t].on);
+    if (!types.length) return null;
+    const pool = D.servers[gameId].flatMap((s) => s.players.map(P)).filter((p) => !detected(p.id));
+    if (!pool.length) return null;
+    const p = pool.find((x) => x.bad && D.rand() < 0.5) || D.pick(pool);
+    const type = D.pick(types);
+    const [value, limit] = detMeasure(type);
+    const pts = []; let x = 6, y = 32;
+    const jumpAt = D.int(4, 7);
+    for (let i = 0; i < 10; i++) { pts.push([x, y]); x += i === jumpAt ? 50 : 6 + D.rand() * 5; y = Math.max(8, Math.min(56, y + (D.rand() - 0.5) * (type === "fly" ? 26 : 12))); }
+    const d = { id: F.did++, game: gameId, server: p.server, player: p.id, type, value, limit, conf: D.int(78, 99), t: now() - ageMin * MIN, status: "open", pts, jumpAt };
+    p.cheat = type; p.bad = true;
+    F.dets.unshift(d);
+    discordPost("exploits", `${detTypes[type].label} exploit: @${p.user}`, [value + ` (${limit})`, `Confidence ${d.conf}%`, `Server: ${serverById(p.server)?.name}`]);
+    if (S.det.autoKick && d.conf >= S.det.autoKickConf) {
+      const sv = removeFromServer(p);
+      p.history.unshift({ kind: "kick", title: "Kicked automatically", reason: detTypes[type].reason, by: "Flare Web", t: now() });
+      d.status = "auto-kicked";
+      D.audit.unshift({ t: now(), staff: "Flare Web", action: "Auto-kick", target: p.user, detail: `${detTypes[type].label} exploit, ${d.conf}% sure`, server: sv?.name || "", via: "Anti-exploit", game: gameId });
+    }
+    return d;
+  }
+  D.games.forEach((g) => { makeDetection(g.id, 4); makeDetection(g.id, 17); });
+  makeDetection("pd", 41);
+  const detTrail = (d) => {
+    const a = d.pts.slice(0, d.jumpAt + 1), b = d.pts.slice(d.jumpAt, d.jumpAt + 2), c = d.pts.slice(d.jumpAt + 1);
+    const pl = (arr, cls = "") => `<polyline ${cls} points="${arr.map((q) => q.join(",")).join(" ")}"/>`;
+    return `<svg class="det-trail" viewBox="0 0 120 64" preserveAspectRatio="none" aria-hidden="true">${pl(a)}${pl(b, 'class="jump"')}${pl(c)}<circle cx="${d.pts.at(-1)[0]}" cy="${d.pts.at(-1)[1]}" r="3.5" fill="var(--bad)"/></svg>`;
+  };
+
+  views.detections = () => {
+    const all = F.dets.filter((d) => d.game === S.game);
+    const open = openDets();
+    const done = all.filter((d) => !open.includes(d)).slice(0, 10);
+    const status = (d) => (P(d.player).banned ? "Banned" : d.status === "open" ? "Open" : d.status[0].toUpperCase() + d.status.slice(1));
+    view.innerHTML = `${viewHead("Anti-exploit", `Flare Web watches movement in every server of ${esc(game().name)} and flags players who move in ways the game doesn't allow.`)}
+      <div class="bento">
+        <section class="tile span-12"><div class="stat-row">
+          <div class="stat"><small>Flags today</small><b>${all.length}</b></div>
+          <div class="stat"><small>Waiting for review</small><b>${open.length}</b></div>
+          <div class="stat"><small>Auto-kicked</small><b>${all.filter((d) => d.status === "auto-kicked").length}</b></div>
+          <div class="stat"><small>Marked as mistakes</small><b>${all.filter((d) => d.status === "dismissed").length}</b></div>
+        </div></section>
+        <section class="tile span-8"><div class="tile-head"><h3>${ic("shield-alert")}Waiting for review</h3><span class="live-tag">Live</span></div>
+          ${open.length ? `<div class="list">${open.map((d) => { const p = P(d.player), t = detTypes[d.type]; return `<div class="det">
+            <div class="det-main">
+              <div class="det-top"><button class="who-btn" data-player="${p.id}">${av(p.look)}<div><b>${esc(p.display)}</b><span class="sub">@${esc(p.user)}, ${esc(serverById(d.server)?.name || "left the game")}</span></div></button><span class="pill pill-bad">${ic(t.icon)}${t.label}</span><span class="sub">${ago(d.t)}</span></div>
+              <div><b>${esc(d.value)}</b> <span class="muted">(${esc(d.limit)})</span></div>
+              <div class="det-meter"><span>Confidence</span><span class="bar"><i style="width:${d.conf}%"></i></span><b class="num" style="color:var(--text)">${d.conf}%</b></div>
+              <div class="btn-row">${p.server ? `<button class="btn btn-sm" data-dspec="${d.id}">${ic("eye")}Spectate</button><button class="btn btn-sm" data-dkick="${d.id}">${ic("log-out")}Kick</button>` : ""}<button class="btn btn-sm btn-danger" data-dban="${d.id}">${ic("ban")}Ban</button><button class="btn btn-sm btn-ghost" data-ddis="${d.id}">Not cheating</button></div>
+            </div>${detTrail(d)}</div>`; }).join("")}</div>` : empty("shield-check", "Nothing to review", "New flags show up here the moment they happen.")}
+        </section>
+        <section class="tile span-4"><div class="tile-head"><h3>${ic("sliders-horizontal")}Checks</h3></div>
+          ${[["speed", "Speed", "Walking faster than the limit", "studs/s", 16, 100], ["fly", "Fly", "In the air longer than the limit", "seconds", 1, 10], ["teleport", "Teleport", "Jumping further than the limit in one step", "studs", 50, 500], ["noclip", "Noclip", "Walking through walls", null]].map(([k, l, s, unit, mn, mx]) => `<div class="check-row"><div class="set-row"><div><b>${l}</b><span class="sub muted">${s}</span></div><label class="switch"><input type="checkbox" data-chk="${k}" ${S.det[k].on ? "checked" : ""} aria-label="${l} check"><span></span></label></div>${unit ? `<div class="range-row"><input type="range" data-lim="${k}" min="${mn}" max="${mx}" value="${S.det[k].limit}" aria-label="${l} limit"><output>${S.det[k].limit} ${unit}</output></div>` : ""}</div>`).join("")}
+          <div class="check-row"><div class="set-row"><div><b>Auto-kick when sure</b><span class="sub muted">Kick without waiting for staff</span></div><label class="switch"><input type="checkbox" id="autok" ${S.det.autoKick ? "checked" : ""} aria-label="Auto-kick"><span></span></label></div>
+            <div class="range-row"><input type="range" id="autoc" min="80" max="99" value="${S.det.autoKickConf}" aria-label="Auto-kick confidence"><output>${S.det.autoKickConf}% sure</output></div></div>
+          <div class="check-row"><div class="set-row"><div><b>Pop up new flags</b></div><label class="switch"><input type="checkbox" id="detn" ${S.det.notify ? "checked" : ""} aria-label="Pop up new flags"><span></span></label></div></div>
+        </section>
+        ${done.length ? `<section class="tile span-12"><div class="tile-head"><h3>${ic("history")}Handled</h3></div><div class="table-wrap" style="border:0;background:transparent"><table><thead><tr><th>Player</th><th>Check</th><th class="hide-sm">Measured</th><th>Outcome</th><th class="hide-sm">When</th></tr></thead><tbody>${done.map((d) => `<tr><td><button class="who-btn" data-player="${d.player}"><b>@${esc(P(d.player).user)}</b></button></td><td>${detTypes[d.type].label}</td><td class="hide-sm muted">${esc(d.value)}</td><td><span class="pill ${status(d) === "Dismissed" ? "" : status(d) === "Banned" ? "pill-bad" : "pill-warn"}">${status(d) === "Dismissed" ? "Not cheating" : status(d)}</span></td><td class="hide-sm muted">${ago(d.t)}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
+      </div>`;
+    const det = (el, k) => F.dets.find((d) => d.id === +el.dataset[k]);
+    $$("[data-dspec]").forEach((b) => (b.onclick = () => openSpectate(det(b, "dspec").player)));
+    $$("[data-dkick]").forEach((b) => (b.onclick = () => { const d = det(b, "dkick"), p = P(d.player); kick(p, detTypes[d.type].reason); d.status = "kicked"; p.cheat = null; toast(`Kicked @${p.user}`, viaLine()); refresh(); }));
+    $$("[data-dban]").forEach((b) => (b.onclick = () => { const d = det(b, "dban"); openPlayer(d.player, "ban", { reason: detTypes[d.type].reason, evidence: `Flare Web flag #${d.id}: ${d.value}` }); }));
+    $$("[data-ddis]").forEach((b) => (b.onclick = () => { const d = det(b, "ddis"); d.status = "dismissed"; P(d.player).cheat = null; log("Dismiss flag", P(d.player).user, `${detTypes[d.type].label}: not cheating`, ""); toast("Marked as not cheating", "Flare Web uses this to make fewer mistakes.", "check"); refresh(); }));
+    const units = { speed: "studs/s", fly: "seconds", teleport: "studs" };
+    $$("[data-chk]").forEach((c) => (c.onchange = () => { S.det[c.dataset.chk].on = c.checked; save(); }));
+    $$("[data-lim]").forEach((r) => (r.oninput = () => { S.det[r.dataset.lim].limit = +r.value; r.nextElementSibling.textContent = `${r.value} ${units[r.dataset.lim]}`; save(); }));
+    $("#autok").onchange = (e) => { S.det.autoKick = e.target.checked; save(); toast(e.target.checked ? "Auto-kick on" : "Auto-kick off", e.target.checked ? `Players flagged ${S.det.autoKickConf}% sure or more are kicked straight away.` : "Every flag waits for staff.", "shield"); };
+    $("#autoc").oninput = (e) => { S.det.autoKickConf = +e.target.value; e.target.nextElementSibling.textContent = `${e.target.value}% sure`; save(); };
+    $("#detn").onchange = (e) => { S.det.notify = e.target.checked; save(); };
+  };
+
+  // ---------- live map page ----------
+  const mapState = { server: null, q: "", hl: null };
+  views.map = () => {
+    const ss = servers();
+    if (!ss.find((s) => s.id === mapState.server)) mapState.server = ss.slice().sort((a, b) => b.players.length - a.players.length)[0].id;
+    const s = serverById(mapState.server);
+    view.innerHTML = `${viewHead("Live map", `Where every player is right now, server by server. Red rings are reported or flagged players. Select a dot to open their profile.`)}
+      <div class="toolbar"><label class="select-chip">${ic("server")}<span class="sr-only">Server</span><select id="mapsrv">${ss.map((x) => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.name)} (${x.players.length + x.staff.length}/${x.max})</option>`).join("")}</select></label><span class="live-tag">Live</span></div>
+      <div class="bento">
+        <section class="tile span-8" style="padding:10px"><div class="map-wrap">${mapSvg(s, mapState.hl, "bigmap")}<div class="map-legend"><span><i style="background:#d6d9e0"></i>Player</span><span><i style="background:var(--bad)"></i>Reported or flagged</span><span><i style="background:var(--accent)"></i>Staff</span></div></div></section>
+        <section class="tile span-4"><div class="tile-head"><h3>${ic("users")}In this server</h3><span class="pill">${s.players.length + s.staff.length}</span></div>
+          <div class="search">${ic("search")}<input id="mapq" placeholder="Find a player" value="${esc(mapState.q)}" autocomplete="off" aria-label="Find a player"></div>
+          <div class="list map-side" id="mapside"></div></section>
+      </div>`;
+    const side = () => {
+      const q = mapState.q.toLowerCase();
+      $("#mapside").innerHTML = s.players.map(P).filter((p) => !q || p.user.toLowerCase().includes(q) || p.display.toLowerCase().includes(q)).sort((a, b) => (reported(b.id) || detected(b.id)) - (reported(a.id) || detected(a.id))).map((p) => `<div class="row-item"><button class="who-btn grow" data-hl="${p.id}">${av(p.look)}<div><b>${esc(p.display)}</b><span class="sub">@${esc(p.user)}${detected(p.id) ? ", flagged" : reported(p.id) ? ", reported" : ""}</span></div></button><button class="icon-btn" data-spec="${p.id}" aria-label="Spectate ${esc(p.user)}">${ic("eye")}</button></div>`).join("");
+      $$("[data-hl]").forEach((b) => (b.onclick = () => { mapState.hl = +b.dataset.hl; $("#bigmap .dots").dataset.ids = ""; updateMap($("#bigmap"), s, mapState.hl); }));
+      $$("[data-spec]").forEach((b) => (b.onclick = () => openSpectate(+b.dataset.spec)));
+      paint();
+    };
+    $("#mapsrv").onchange = (e) => { mapState.server = e.target.value; mapState.hl = null; render(); };
+    $("#mapq").oninput = (e) => { mapState.q = e.target.value; side(); };
+    side();
+  };
+
+  // ---------- live chat ----------
+  const BAD = /\b(hacks?|free robux|trash|uninstall|link|spam|teleport|scam)\b/gi;
+  const isBad = (t) => { BAD.lastIndex = 0; return BAD.test(t); };
+  function addChat(gameId, ageSec = 0) {
+    const pool = D.servers[gameId].flatMap((s) => s.players.map(P));
+    if (!pool.length) return null;
+    const p = D.pick(pool);
+    const text = p.bad && D.rand() < 0.45 ? D.pick(D.chatBad) : D.pick(D.chatNormal);
+    const m = { id: F.mid++, t: now() - ageSec * 1000, game: gameId, server: p.server, player: p.id, text };
+    F.feed.push(m); p.chat.push({ t: m.t, text });
+    if (F.feed.length > 400) F.feed.shift();
+    return m;
+  }
+  D.games.forEach((g) => { for (let i = 40; i > 0; i--) addChat(g.id, i * 9); });
+  const chatState = { q: "", server: "all", flagged: false, paused: false };
+  views.chat = () => {
+    view.innerHTML = `${viewHead("Live chat", `Every message from every server in ${esc(game().name)}, as it's sent. Rule-breaking words are highlighted.`)}
+      <div class="toolbar"><div class="search">${ic("search")}<input type="search" id="chq" placeholder="Search messages or players" value="${esc(chatState.q)}" autocomplete="off" aria-label="Search chat"></div>
+        <label class="select-chip">${ic("server")}<span class="sr-only">Server</span><select id="chs"><option value="all">All servers</option>${servers().map((s) => `<option value="${s.id}" ${chatState.server === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+        <button class="chip-btn" id="chf" aria-pressed="${chatState.flagged}">${ic("flag")} Flagged only</button>
+        <button class="btn btn-sm" id="chp">${ic(chatState.paused ? "play" : "pause")}${chatState.paused ? "Resume" : "Pause"}</button></div>
+      <section class="tile" style="padding:6px"><div class="feed" id="feed" aria-live="off"></div></section>`;
+    drawFeed();
+    $("#chq").oninput = (e) => { chatState.q = e.target.value; drawFeed(); };
+    $("#chs").onchange = (e) => { chatState.server = e.target.value; drawFeed(); };
+    $("#chf").onclick = (e) => { chatState.flagged = !chatState.flagged; e.currentTarget.setAttribute("aria-pressed", chatState.flagged); drawFeed(); };
+    $("#chp").onclick = () => { chatState.paused = !chatState.paused; render(); };
+  };
+  let feedSeen = 0;
+  function drawFeed(fresh) {
+    const box = $("#feed"); if (!box) return;
+    const q = chatState.q.toLowerCase();
+    const list = F.feed.filter((m) => m.game === S.game && (chatState.server === "all" || m.server === chatState.server) && (!chatState.flagged || isBad(m.text)) && (!q || m.text.toLowerCase().includes(q) || P(m.player).user.toLowerCase().includes(q))).slice(-80).reverse();
+    box.innerHTML = list.map((m) => { const p = P(m.player), bad = isBad(m.text); return `<div class="fmsg ${bad ? "bad" : ""} ${fresh && m.id > feedSeen ? "msg-new" : ""}"><time>${timeStr(m.t)}</time>${av(p.look)}<div class="txt"><b data-player="${p.id}">${esc(p.display)}</b><span class="pill">${esc(serverById(m.server)?.name || "Left")}</span> ${esc(m.text).replace(BAD, (w) => `<mark>${w}</mark>`)}</div><div class="acts">${p.server ? `<button class="btn btn-sm" data-run="warn" data-pl="${p.id}">Warn</button><button class="btn btn-sm" data-run="mute" data-pl="${p.id}">Mute</button>` : ""}<button class="icon-btn" data-delmsg="${m.id}" aria-label="Delete message">${ic("trash-2")}</button></div></div>`; }).join("") || empty("message-square-off", "No messages match", "Clear a filter to see more.");
+    feedSeen = Math.max(feedSeen, ...F.feed.map((m) => m.id));
+    $$("[data-delmsg]", box).forEach((b) => (b.onclick = () => { const m = F.feed.find((x) => x.id === +b.dataset.delmsg); F.feed = F.feed.filter((x) => x !== m); log("Delete message", P(m.player).user, m.text, serverById(m.server)?.name); toast("Message deleted", "Removed from chat for everyone in the server.", "trash-2"); drawFeed(); }));
+    paint();
+  }
+
+  // ---------- analytics ----------
+  const AN = {};
+  D.games.forEach((g) => {
+    const base = g.id === "pd" ? 160 : 90;
+    const hourly = Array.from({ length: 24 }, (_, h) => Math.round(base * (0.45 + 0.55 * Math.max(0, Math.sin(((h - 9) / 24) * Math.PI * 2 * 0.5 + 0.2)) ** 1.4) + D.rand() * base * 0.12));
+    const daily = Array.from({ length: 30 }, (_, d) => Math.round(base * (0.8 + d / 60 + (d % 7 >= 5 ? 0.35 : 0) + D.rand() * 0.15)));
+    const mods = Array.from({ length: 14 }, () => ({ bans: D.int(0, 6), kicks: D.int(2, 14), warns: D.int(3, 18) }));
+    AN[g.id] = { hourly, daily, mods, session: D.int(14, 31), newP: D.int(900, 2400), ret: [D.int(28, 42), D.int(12, 22), D.int(4, 10)] };
+  });
+  const anState = { range: "24h" };
+  function lineChart(vals) {
+    const mx = Math.max(...vals) * 1.1, mn = Math.min(...vals) * 0.8;
+    const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 600},${190 - ((v - mn) / (mx - mn)) * 175 - 6}`).join(" ");
+    return `<svg class="chart" viewBox="0 0 600 190" preserveAspectRatio="none" role="img" aria-label="Players over time, peak ${Math.max(...vals)}">
+      ${[0.25, 0.5, 0.75].map((f) => `<line x1="0" x2="600" y1="${190 * f}" y2="${190 * f}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`).join("")}
+      <polyline class="area" points="0,190 ${pts} 600,190" fill="var(--accent-soft)"/>
+      <polyline class="line" pathLength="1" points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+  }
+  views.analytics = () => {
+    const a = AN[S.game];
+    const r = anState.range;
+    const vals = r === "24h" ? a.hourly : r === "7d" ? a.daily.slice(-7) : a.daily;
+    const labels = r === "24h" ? ["12am", "6am", "12pm", "6pm", "Now"] : r === "7d" ? ["7 days ago", "", "", "", "Today"] : ["30 days ago", "", "", "", "Today"];
+    const peakH = a.hourly.indexOf(Math.max(...a.hourly));
+    const hr = (h) => (h === 0 ? "12am" : h < 12 ? `${h}am` : h === 12 ? "12pm" : `${h - 12}pm`);
+    const modMax = Math.max(...a.mods.map((m) => m.bans + m.kicks + m.warns));
+    view.innerHTML = `${viewHead("Analytics", `How ${esc(game().name)} is doing: players, busy times, server health and moderation. Sample numbers.`, `<div class="seg" role="group">${[["24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"]].map(([k, l]) => `<button data-rng="${k}" aria-pressed="${r === k}">${l}</button>`).join("")}</div>`)}
+      <div class="bento">
+        <section class="tile span-12"><div class="stat-row">
+          <div class="stat"><small>Peak players</small><b>${Math.max(...vals)}</b></div>
+          <div class="stat"><small>Average session</small><b>${a.session}m</b></div>
+          <div class="stat"><small>New players (${r === "24h" ? "today" : r})</small><b>${r === "24h" ? Math.round(a.newP / 30) : r === "7d" ? Math.round(a.newP / 4.3) : a.newP}</b></div>
+          <div class="stat"><small>Come back next day</small><b>${a.ret[0]}%</b></div>
+        </div></section>
+        <section class="tile span-8"><div class="tile-head"><h3>${ic("trending-up")}Players online</h3></div>${lineChart(vals)}<div class="axis">${labels.map((l) => `<span>${l}</span>`).join("")}</div></section>
+        <section class="tile span-4"><div class="tile-head"><h3>${ic("repeat")}Players who come back</h3></div>
+          ${[["Next day", a.ret[0]], ["After a week", a.ret[1]], ["After a month", a.ret[2]]].map(([l, v]) => `<div><div style="display:flex;justify-content:space-between;font-size:13.5px"><span class="muted">${l}</span><b>${v}%</b></div><div class="ping-bar" style="width:100%;margin:6px 0 4px"><i style="width:${v * 2}%;background:var(--accent)"></i></div></div>`).join("")}
+        </section>
+        <section class="tile span-6"><div class="tile-head"><h3>${ic("clock")}Busiest hours</h3><span class="pill pill-accent">Peak ${hr(peakH)}</span></div>
+          <div class="hours" role="img" aria-label="Players by hour, busiest at ${hr(peakH)}">${a.hourly.map((v, h) => `<i class="${h === peakH ? "peak" : ""}" style="height:${(v / Math.max(...a.hourly)) * 100}%" title="${hr(h)}: ${v} players"></i>`).join("")}</div>
+          <div class="axis"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>11pm</span></div>
+          <p class="muted" style="font-size:13px">Plan events and staff shifts around ${hr(peakH)}.</p></section>
+        <section class="tile span-6"><div class="tile-head"><h3>${ic("gavel")}Moderation, last 14 days</h3></div>
+          <div class="modbars" role="img" aria-label="Bans, kicks and warnings per day">${a.mods.map((m) => `<div class="col" title="${m.bans} bans, ${m.kicks} kicks, ${m.warns} warns"><i style="height:${(m.bans / modMax) * 100}%;background:var(--bad)"></i><i style="height:${(m.kicks / modMax) * 100}%;background:var(--warn)"></i><i style="height:${(m.warns / modMax) * 100}%;background:#6b707a"></i></div>`).join("")}</div>
+          <div class="key"><span><i style="background:var(--bad)"></i>Bans</span><span><i style="background:var(--warn)"></i>Kicks</span><span><i style="background:#6b707a"></i>Warnings</span></div></section>
+        <section class="tile span-12"><div class="tile-head"><h3>${ic("activity")}Server health</h3><span class="muted" style="font-size:12.5px">Ping over 150 ms feels laggy</span></div>
+          <div class="table-wrap" style="border:0;background:transparent"><table><thead><tr><th>Server</th><th>Players</th><th>Ping</th><th class="hide-sm">Server FPS</th><th class="hide-sm">Up for</th></tr></thead><tbody>
+          ${servers().map((s) => { s.ping = s.ping || D.int(38, 190); s.fps = s.fps || D.int(42, 60); const c = s.ping > 150 ? "var(--bad)" : s.ping > 100 ? "var(--warn)" : "var(--good)"; return `<tr><td><button class="who-btn" data-server="${s.id}"><b>${esc(s.name)}</b></button></td><td class="num">${s.players.length + s.staff.length}/${s.max}</td><td class="nowrap"><span class="ping-bar"><i style="width:${Math.min(100, s.ping / 2)}%;background:${c}"></i></span><span class="num">${s.ping} ms</span></td><td class="hide-sm num">${s.fps}</td><td class="hide-sm muted">${mins(s.uptime)}</td></tr>`; }).join("")}
+          </tbody></table></div></section>
+      </div>`;
+    $$("[data-rng]").forEach((b) => (b.onclick = () => { anState.range = b.dataset.rng; render(); }));
+  };
+
+  // ---------- Discord ----------
+  function discordPost(kind, title, lines) {
+    if (!S.discord.connected || !S.discord.events[kind]) return;
+    F.discord.unshift({ kind, title, lines, t: now() });
+    if (F.discord.length > 20) F.discord.pop();
+  }
+  const embed = (e) => `<div class="dc-embed ${e.kind}"><div class="dc-head"><span class="brand-mark"></span><b>Flare Web</b><span class="dc-app">APP</span><span class="faint">${timeStr(e.t)}</span></div><div class="t">${esc(e.title)}</div>${e.lines.map((l) => `<div class="l">${esc(l)}</div>`).join("")}</div>`;
+  views.integrations = () => {
+    const d = S.discord;
+    view.innerHTML = `${viewHead("Integrations", "Connect Flare Web to the tools your team already uses.")}
+      <div class="bento">
+        <section class="tile span-7"><div class="tile-head"><h3 style="gap:12px"><span class="dc-logo">${ic("bot")}</span>Discord</h3>${d.connected ? `<span class="pill pill-good">Connected</span>` : ""}</div>
+          ${d.connected ? `
+            <div class="info-row plain">${ic("hash")}<span class="muted">Posting to</span><b>${esc(d.channel)}</b><span class="muted">in ${esc(d.server)}</span><button class="btn btn-sm btn-ghost" id="dcoff" style="margin-left:auto">Disconnect</button></div>
+            <div><span class="lbl" style="font-weight:600;font-size:13px">Post an alert when</span>
+              ${[["reports", "A player reports someone"], ["exploits", "Anti-exploit flags a player"], ["bans", "Someone is banned"], ["shutdowns", "A server is shut down"]].map(([k, l]) => `<div class="set-row"><div><b>${l}</b></div><label class="switch"><input type="checkbox" data-dce="${k}" ${d.events[k] ? "checked" : ""} aria-label="${l}"><span></span></label></div>`).join("")}</div>
+            <div class="set-row"><div><b>Run commands from Discord</b><span class="sub muted">Staff use slash commands with their Flare Web role, for example <code>/flare ban user:TurboDuck12 length:1d</code></span></div><label class="switch"><input type="checkbox" id="dccmd" ${d.commands ? "checked" : ""} aria-label="Run commands from Discord"><span></span></label></div>
+            <div><button class="btn" id="dctest">${ic("send")}Send a test alert</button></div>`
+          : `<p class="muted">Get reports, exploit flags and bans posted to a Discord channel, and let staff run commands with <code>/flare</code> slash commands.</p>
+            <div><button class="btn btn-accent" id="dcon">${ic("plug")}Connect Discord</button></div>`}
+        </section>
+        <section class="tile span-5"><div class="tile-head"><h3>${ic("bell")}Recent alerts</h3><span class="muted" style="font-size:12.5px">${esc(d.channel)}</span></div>
+          ${F.discord.length ? `<div class="list" style="gap:8px">${F.discord.slice(0, 6).map(embed).join("")}</div>` : `<p class="muted">${d.connected ? "Alerts appear here and in Discord as things happen. Send a test to see one." : "Connect Discord to see alerts here."}</p>`}
+        </section>
+      </div>`;
+    if (!d.connected) {
+      $("#dcon").onclick = () => openModal({
+        html: () => `${head("Connect Discord", "Demo: no real Discord account is used")}<form class="modal-body" id="dcf">
+          <div class="field"><label for="dcs">Discord server</label><select class="input" id="dcs">${["Parcel Dash Staff", "Fishing Adventures HQ", "My Studio"].map((x) => `<option>${x}</option>`).join("")}</select></div>
+          <div class="field"><label for="dcc">Channel for alerts</label><select class="input" id="dcc">${["#mod-alerts", "#staff-chat", "#logs"].map((x) => `<option>${x}</option>`).join("")}</select></div>
+          <p class="muted" style="font-size:13px">Flare Web's bot will be able to post messages and use slash commands in this server.</p>
+          <div class="modal-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-accent">${ic("check")}Authorize</button></div></form>`,
+        mount: (m) => { $("#dcf", m).onsubmit = (e) => { e.preventDefault(); d.connected = true; d.server = $("#dcs", m).value; d.channel = $("#dcc", m).value; save(); log("Connect Discord", "", `${d.server} ${d.channel}`, ""); closeModal(); toast("Discord connected", `Alerts will post to ${d.channel}.`, "bot"); render(); }; },
+      });
+    } else {
+      $("#dcoff").onclick = () => confirmBox("Disconnect Discord?", "Alerts stop and /flare commands stop working in your Discord server.", "Disconnect", () => { d.connected = false; save(); render(); });
+      $$("[data-dce]").forEach((c) => (c.onchange = () => { d.events[c.dataset.dce] = c.checked; save(); }));
+      $("#dccmd").onchange = (e) => { d.commands = e.target.checked; save(); };
+      $("#dctest").onclick = () => { F.discord.unshift({ kind: "reports", title: "Test alert", lines: [`Flare Web is connected to ${d.channel}.`, `Game: ${game().name}`], t: now() }); toast("Test alert sent", `Check ${d.channel} in Discord.`, "send"); render(); };
+    }
+  };
+
+  // live ticks for the new features
+  setInterval(() => {
+    if ($("#app").hidden) return;
+    stepPositions();
+    if (current() === "map") updateMap($("#bigmap"), serverById(mapState.server), mapState.hl);
+    if (modalState?.spec) updateSpec();
+  }, 700);
+  setInterval(() => {
+    if ($("#app").hidden) return;
+    D.games.forEach((g) => { const n = D.int(0, 2); for (let i = 0; i < n; i++) addChat(g.id); });
+    if (current() === "chat" && !chatState.paused && !(document.activeElement && document.activeElement.closest?.("#feed"))) drawFeed(true);
+    if (D.rand() < 0.05) {
+      const d = makeDetection(S.game, 0);
+      if (d && S.det.notify) toast(d.status === "auto-kicked" ? `Auto-kicked @${P(d.player).user}` : `${detTypes[d.type].label} exploit flagged: @${P(d.player).user}`, `${d.value}, ${d.conf}% sure`, "shield-alert");
+      if (current() === "detections") refresh();
+    }
+    drawNav(); paint();
+  }, 2500);
+
 
   // ---------- shell ----------
   function current() { const v = location.hash.slice(1); return views[v] ? v : "home"; }
@@ -989,6 +1384,7 @@ Bridge.setup({
     const t = e.target.closest("[data-fav],[data-run],[data-player],[data-server],[data-go],[data-pban]");
     if (!t) return;
     if (t.dataset.fav) { e.stopPropagation(); const id = t.dataset.fav; S.favorites = S.favorites.includes(id) ? S.favorites.filter((f) => f !== id) : [...S.favorites, id]; save(); toast(S.favorites.includes(id) ? `Pinned ${cmdById(id).name} to Home` : `Unpinned ${cmdById(id).name}`, "", "star"); enteredAt = 0; refresh(); $(`[data-fav="${id}"]`)?.classList.add("pop"); return; }
+    if (t.dataset.run === "spectate" && t.dataset.pl) return openSpectate(+t.dataset.pl);
     if (t.dataset.run) { const c = cmdById(t.dataset.run); if (!canRun(c)) return toast(`${c.name} needs ${cmdRank(c)}`, "Change who can use it in Customize.", "lock"); return openRunner(c.id, { players: t.dataset.pl ? t.dataset.pl.split(",").map(Number) : [] }); }
     if (t.dataset.pban) return openPlayer(+t.dataset.pban, "ban");
     if (t.dataset.player) return openPlayer(+t.dataset.player);
@@ -1014,7 +1410,7 @@ Bridge.setup({
       else if (r < 0.85 && s.players.length > 4) { const id = D.pick(s.players); if (!D.reports.some((x) => x.against === id && x.status === "open")) { const p = P(id); s.players = s.players.filter((x) => x !== id); p.server = null; p.lastSeen = now(); } }
     });
     playerHist.push(totalOnline()); playerHist.shift();
-    if (D.rand() < 0.07) { const r = D.makeReport(S.game, 0); if (S.notifyReports) toast(`New report on @${P(r.against).user}`, `"${r.reason}" in ${serverById(r.server).name}`, "flag"); }
+    if (D.rand() < 0.07) { const r = D.makeReport(S.game, 0); discordPost("reports", `New report: @${P(r.against).user}`, [`"${r.reason}"`, `Server: ${serverById(r.server).name}`]); if (S.notifyReports) toast(`New report on @${P(r.against).user}`, `"${r.reason}" in ${serverById(r.server).name}`, "flag"); }
     if (D.rand() < 0.06) { const who = D.pick(D.staff.filter((x) => x.online && !x.me)); postChat(who.name, D.pick(D.staffReplies)); }
     if (["home", "servers", "reports"].includes(current()) && Date.now() - enteredAt > 1200) refresh(); else drawNav();
     paint();
@@ -1033,7 +1429,7 @@ Bridge.setup({
   function drawOb() {
     const total = 6;
     const sample = Object.values(D.players).find((p) => p.server && p.accountAge > 900) || P(1);
-    const logo = `<div class="ob-logo"><span class="brand-mark"></span>Flare Web Panel</div>`;
+    const logo = `<div class="ob-logo"><span class="brand-mark"></span>Flare Web</div>`;
     const dots = `<div class="ob-dots" aria-hidden="true">${Array.from({ length: total + 1 }, (_, i) => `<i class="${i === ob.step ? "on" : ""}"></i>`).join("")}</div>`;
     const steps = [
       () => ({ body: `${logo}<div class="ob-script">onboarding</div>
@@ -1056,7 +1452,7 @@ Bridge.setup({
           ? [`Checking you own ${game().name}`, "Adding the Bridge module to ServerScriptService", "Creating your adapter script", "Connecting live servers"]
           : [`Checking you own ${game().name}`, `Finding ${editions[S.edition]} in your game`, `Turning on the web panel in ${editions[S.edition]}`, `Importing ${editions[S.edition]} roles and custom commands`, "Connecting live servers"];
         const done = ob.install >= items.length;
-        return { body: `${logo}<h2 style="margin-top:28px">${done ? "Installed" : "Install with one click"}</h2><p>${done ? "Your game is connected." : `Adds Flare Web Panel to ${esc(game().name)}.`}</p>
+        return { body: `${logo}<h2 style="margin-top:28px">${done ? "Installed" : "Install with one click"}</h2><p>${done ? "Your game is connected." : `Adds Flare Web to ${esc(game().name)}.`}</p>
           <ul class="install-list">${items.map((t, i) => `<li class="${i < ob.install ? "done" : i === ob.install && ob.running ? "run" : ""} ${i === ob.install - 1 && ob.justTicked ? "just" : ""}"><span class="st">${i < ob.install ? ic("check") : ""}</span>${esc(t)}</li>`).join("")}</ul>`,
           btn: done ? "Continue" : ob.running ? "Installing..." : "Install", disabled: !!ob.running, install: !done };
       },

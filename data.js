@@ -1,4 +1,4 @@
-/* Sample data for the Flare Web Panel prototype. Generated in the browser with a fixed seed. */
+/* Sample data for the Flare Web prototype. Generated in the browser with a fixed seed. */
 window.FWP = (() => {
   "use strict";
   let seed = 11;

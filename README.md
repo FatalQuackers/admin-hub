@@ -1,4 +1,4 @@
-# Flare Web Panel (prototype)
+# Flare Web (prototype)
 
 A clickable prototype of a browser admin panel for Roblox games, styled after Exe 6, made to pitch to Flare Studios.
 
@@ -22,6 +22,12 @@ Switch between them with the plug menu at the top of the demo.
 - **Commands**: 29 command buttons with Player, Slider, Text, Choice and Server parameters; star favorites to pin them on Home
 - **Command bar**: press Ctrl K (or /) and type, for example "kick turbo"
 - **Custom commands** builder
+- **Live map**: a top-down map of each server with every player moving live; flagged players pulse red
+- **Spectate**: follow one player on the map with live speed, height, what they're holding and their chat
+- **Anti-exploit**: flags speed, fly, teleport and noclip, with confidence, a movement trail, adjustable limits and optional auto-kick
+- **Live chat**: every message from every server as it's sent, with rule-breaking words highlighted
+- **Analytics**: players over time, busiest hours, players who come back, server ping and moderation activity
+- **Discord**: post reports, exploit flags, bans and shutdowns to a channel, and run `/flare` commands from Discord
 - **Announcements**: banner, notification or countdown, now or scheduled
 - **Activities**: searchable log of every staff action
 - **Team Connect**: staff chat across servers, with shareable player cards
