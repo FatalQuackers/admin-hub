@@ -38,7 +38,12 @@ return {
 		AutoKick = false, -- kick right away instead of waiting for staff
 	},
 
-	-- Send chat to your web panel so staff can read it there.
-	-- Off by default. When on, messages are kept for 7 days.
-	ShareChatWithWeb = false,
+	-- Send chat to your web panel so staff can read it there. Only text that has been through
+	-- Roblox's filter is sent, and the website keeps it for 7 days. Set to false to turn it off.
+	ShareChatWithWeb = true,
+
+	-- Which announcement UI to use: "auto" picks your game's own (Exe 6, the Global Message kit,
+	-- or a ModuleScript called AdminHubAnnounce) and falls back to Admin Hub's banner.
+	-- Or set "exe", "global", "custom" or "adminhub".
+	Announcements = "auto",
 }

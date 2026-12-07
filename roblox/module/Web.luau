@@ -8,13 +8,16 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local Core = require(script.Parent.Core)
 local Commands = require(script.Parent.Commands)
 
 local Web = {}
 
-local VERSION = "1.0.0"
+local VERSION = "1.1.0"
+-- Studio test servers have no JobId, so give them a made-up one for this session
+local JOB_ID = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
 local EVERY = 5 -- seconds between check-ins
 local startedAt = os.time()
 local results = {} -- outcomes of web commands, sent with the next check-in
@@ -40,7 +43,8 @@ local function checkIn()
 		version = VERSION,
 		placeId = game.PlaceId,
 		universeId = game.GameId,
-		jobId = game.JobId,
+		jobId = JOB_ID,
+		studio = RunService:IsStudio(),
 		maxPlayers = Players.MaxPlayers,
 		uptime = os.time() - startedAt,
 		locked = Core.Locked,
@@ -60,7 +64,8 @@ local function checkIn()
 	if not ok or not response.Success then
 		failures += 1
 		if failures == 1 or failures % 20 == 0 then
-			warn("[Admin Hub] Couldn't reach the web panel:", ok and response.StatusCode or response)
+			local why = if ok then (response.StatusCode .. " " .. string.sub(response.Body or "", 1, 120)) else tostring(response)
+			warn("[Admin Hub] Couldn't reach the web panel:", why)
 		end
 		return
 	end
@@ -73,6 +78,9 @@ local function checkIn()
 	local decodedOk, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
 	if not decodedOk or typeof(decoded) ~= "table" then
 		return
+	end
+	if typeof(decoded.staff) == "table" then
+		Core.setWebStaff(decoded.staff)
 	end
 	for _, cmd in decoded.commands or {} do
 		-- the website already checked the staff member's role, and we check it again here
@@ -106,7 +114,7 @@ function Web.start()
 				Url = s.ApiUrl .. "/goodbye",
 				Method = "POST",
 				Headers = { ["Content-Type"] = "application/json", ["x-hub-key"] = s.GameKey },
-				Body = HttpService:JSONEncode({ jobId = game.JobId }),
+				Body = HttpService:JSONEncode({ jobId = JOB_ID }),
 			})
 		end)
 	end)

@@ -11,6 +11,7 @@ local TeleportService = game:GetService("TeleportService")
 local TextChatService = game:GetService("TextChatService")
 
 local Core = require(script.Parent.Core)
+local Announce = require(script.Parent.Announce)
 
 local Commands = {}
 local list = {}
@@ -335,7 +336,7 @@ add({ name = "give", rank = "Admin", params = { "players", "text" }, help = "Giv
 		return true, string.format("Gave %s to %s", tool.Name, names(ctx.targets))
 	end })
 
-add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text" }, help = "Banner for everyone",
+add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text" }, help = "Announcement for everyone",
 	run = function(ctx)
 		if ctx.text == "" then
 			return false, "Write a message"
@@ -344,8 +345,23 @@ add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text
 		if not filtered then
 			return false, "Couldn't filter the message"
 		end
-		Core.sendAll("banner", { title = ctx.asServer and "Server" or ctx.by.name, body = filtered })
-		return true, "Announced"
+		local used = Announce.send(ctx.asServer and "Server" or ctx.by.name, filtered, ctx.by.userId)
+		local names = { exe = "Exe 6", global = "Global Message", custom = "custom" }
+		return true, names[used] and ("Announced with your game's " .. names[used] .. " announcements") or "Announced"
+	end })
+
+add({ name = "say", rank = "Trial Moderator", params = { "text" }, help = "Send a message into the server's chat",
+	run = function(ctx)
+		if ctx.text == "" then
+			return false, "Write a message"
+		end
+		local filtered = Core.filter(ctx.text, ctx.by.userId)
+		if not filtered then
+			return false, "Couldn't filter the message"
+		end
+		Core.sendAll("chat", { name = ctx.by.name, text = filtered })
+		Core.event("chat", { userId = ctx.by.userId, name = ctx.by.name, text = filtered, staff = true })
+		return true, "Sent to chat"
 	end })
 
 add({ name = "notify", aliases = { "pm" }, rank = "Trial Moderator", params = { "players", "text" }, help = "Private message",

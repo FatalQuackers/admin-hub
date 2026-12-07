@@ -14,7 +14,7 @@ const ROLES = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
 const power = (r: string | null | undefined) => (r ? ROLES.indexOf(r) + 1 : 0);
 // the lowest role that can run each command from the website (the game checks again)
 const COMMAND_RANK: Record<string, string> = {
-  kick: "Trial Moderator", warn: "Trial Moderator", mute: "Trial Moderator", unmute: "Trial Moderator", notify: "Trial Moderator",
+  kick: "Trial Moderator", warn: "Trial Moderator", say: "Trial Moderator", mute: "Trial Moderator", unmute: "Trial Moderator", notify: "Trial Moderator",
   ban: "Moderator", teleport: "Moderator", freeze: "Moderator", unfreeze: "Moderator", heal: "Moderator", respawn: "Moderator",
   announce: "Moderator", slowmode: "Moderator", countdown: "Moderator",
   unban: "Admin", speed: "Admin", jump: "Admin", fly: "Admin", god: "Admin", invisible: "Admin", give: "Admin", lock: "Admin", time: "Admin",
@@ -87,6 +87,14 @@ async function userByName(username: string) {
   });
   const u = r?.data?.[0];
   return u ? { id: Number(u.id), name: u.name as string, display: u.displayName as string } : null;
+}
+
+async function headshots(ids: number[]): Promise<Record<number, string>> {
+  if (!ids.length) return {};
+  const r = await robloxJson(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids.join(",")}&size=150x150&format=Png&isCircular=false`);
+  const out: Record<number, string> = {};
+  for (const t of r?.data ?? []) if (t.imageUrl) out[Number(t.targetId)] = t.imageUrl;
+  return out;
 }
 
 // ---------- routes ----------
@@ -232,6 +240,59 @@ Deno.serve(async (req) => {
         return json({
           game: { id: gid, name: game.name, universeId: game.universe_id, keyHint: game.key_hint, ownerId: game.owner_id },
           role, servers: servers.data ?? [], reports: reports.data ?? [], flags: flags.data ?? [], logs: logs.data ?? [], staff: staff.data ?? [],
+        });
+      }
+
+      // ----- players: search anyone on Roblox, and one player's full profile -----
+      if (sub === "search" && req.method === "GET") {
+        const q = (url.searchParams.get("q") ?? "").trim();
+        const out: unknown[] = [];
+        if (/^\d{1,15}$/.test(q)) {
+          const u = await robloxJson(`https://users.roblox.com/v1/users/${q}`);
+          if (u?.id) out.push({ id: Number(u.id), name: u.name, display: u.displayName });
+        }
+        if (/^[A-Za-z0-9_]{3,20}$/.test(q)) {
+          const u = await userByName(q);
+          if (u && !out.some((x: any) => x.id === u.id)) out.push(u);
+        }
+        const heads = await headshots(out.map((x: any) => x.id));
+        return json({ users: out.map((x: any) => ({ ...x, avatar: heads[x.id] ?? null })) });
+      }
+
+      if (sub === "players" && parts[3] && req.method === "GET") {
+        const id = Number(parts[3]);
+        if (!Number.isInteger(id) || id <= 0) return fail("Bad user ID");
+        const since = new Date(Date.now() - 30_000).toISOString();
+        const [profile, heads, full, servers, events, staffRow] = await Promise.all([
+          robloxJson(`https://users.roblox.com/v1/users/${id}`),
+          headshots([id]),
+          robloxJson(`https://thumbnails.roblox.com/v1/users/avatar?userIds=${id}&size=420x420&format=Png&isCircular=false`),
+          db.from("ah_servers").select("job_id, players, uptime").eq("game_id", gid).gte("last_seen", since),
+          db.from("ah_events").select("id, kind, data, server, t, resolved").eq("game_id", gid).or(`data->>userId.eq.${id},data->>fromId.eq.${id}`).order("t", { ascending: false }).limit(80),
+          db.from("ah_staff").select("role").eq("game_id", gid).eq("roblox_id", id).maybeSingle(),
+        ]);
+        if (!profile?.id) return fail("No Roblox user with that ID", 404);
+        const { data: logs } = await db.from("ah_logs").select("t, staff, action, target, detail, source").eq("game_id", gid)
+          .ilike("target", `%${String(profile.name).replace(/[%_]/g, "")}%`).order("t", { ascending: false }).limit(50);
+        let online: unknown = null;
+        for (const sv of servers.data ?? []) {
+          const p = (sv.players as any[]).find((x) => x.userId === id);
+          if (p) online = { server: sv.job_id, ...p };
+        }
+        const ev = events.data ?? [];
+        return json({
+          user: {
+            id, name: profile.name, display: profile.displayName, created: profile.created, banned: profile.isBanned === true,
+            verified: profile.hasVerifiedBadge === true, description: String(profile.description ?? "").slice(0, 500),
+            avatar: heads[id] ?? null, body: full?.data?.[0]?.imageUrl ?? null,
+            role: Number(game.owner_id) === id ? "Owner" : (staffRow.data?.role ?? null),
+          },
+          online,
+          reports: ev.filter((e) => e.kind === "report" && e.data?.userId === id),
+          reportsSent: ev.filter((e) => e.kind === "report" && e.data?.fromId === id).length,
+          flags: ev.filter((e) => e.kind === "detection"),
+          chat: ev.filter((e) => e.kind === "chat").slice(0, 30),
+          history: logs ?? [],
         });
       }
 

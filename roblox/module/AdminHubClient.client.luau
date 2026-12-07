@@ -25,7 +25,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "AdminHub"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
-gui.DisplayOrder = 50
+gui.DisplayOrder = 2000000000 -- above the game's own UI so staff messages are always seen
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -253,6 +253,18 @@ remote.OnClientEvent:Connect(function(kind, data)
 		banner(tostring(data.title or "Announcement"), tostring(data.body or ""))
 	elseif kind == "countdown" then
 		countdown(tonumber(data.seconds) or 10, tostring(data.label or ""))
+	elseif kind == "chat" then
+		-- a staff message from the website, shown in the chat window (text is already filtered by the server)
+		local tcs = game:GetService("TextChatService")
+		local channels = tcs:FindFirstChild("TextChannels")
+		local general = channels and channels:FindFirstChild("RBXGeneral")
+		local who = tostring(data.name or "Staff"):gsub("[<>&]", "")
+		local text = tostring(data.text or ""):gsub("[<>&]", "")
+		if general and general:IsA("TextChannel") then
+			general:DisplaySystemMessage(string.format('<font color="#8B6CFF"><b>[Staff] %s:</b></font> %s', who, text))
+		else
+			toast("[Staff] " .. who, text, "info")
+		end
 	elseif kind == "fly" then
 		setFly(data == true)
 		toast(data and "You can fly" or "Fly is off", data and "Move to fly. Space goes up, Q or Ctrl goes down." or "", "info")

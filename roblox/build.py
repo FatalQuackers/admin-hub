@@ -15,6 +15,7 @@ FILES = {  # name in Studio -> (file, class)
     "Commands": ("Commands.luau", "ModuleScript"),
     "AntiExploit": ("AntiExploit.luau", "ModuleScript"),
     "Web": ("Web.luau", "ModuleScript"),
+    "Announce": ("Announce.luau", "ModuleScript"),
     "AdminHubClient": ("AdminHubClient.client.luau", "LocalScript"),
 }
 

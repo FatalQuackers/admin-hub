@@ -83,9 +83,33 @@ local function computeRole(userId: number): string?
 	return nil
 end
 
+-- staff added on the Admin Hub website (sent down with each check-in)
+Core.WebStaff = {} :: { [number]: string }
+
+function Core.setWebStaff(list: { any })
+	local fresh = {}
+	for _, s in list do
+		if typeof(s) == "table" and typeof(s.userId) == "number" and Core.power(s.role) > 0 and s.role ~= "Owner" then
+			fresh[s.userId] = s.role
+		end
+	end
+	for id in Core.WebStaff do
+		if fresh[id] ~= Core.WebStaff[id] then rankCache[id] = nil end
+	end
+	for id in fresh do
+		if fresh[id] ~= Core.WebStaff[id] then rankCache[id] = nil end
+	end
+	Core.WebStaff = fresh
+end
+
 function Core.roleOf(userId: number): string?
 	if rankCache[userId] == nil then
-		rankCache[userId] = (computeRole(userId) or false) :: any
+		local r = computeRole(userId)
+		local web = Core.WebStaff[userId]
+		if web and Core.power(web) > Core.power(r) then
+			r = web
+		end
+		rankCache[userId] = (r or false) :: any
 	end
 	local r = rankCache[userId]
 	return if r then r else nil

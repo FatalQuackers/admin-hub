@@ -94,7 +94,10 @@ Deno.serve(async (req) => {
     await db.rpc("ah_tidy");
   }
 
+  const { data: staff } = await db.from("ah_staff").select("roblox_id, role").eq("game_id", game.id);
+
   return json({
     commands: (cmds ?? []).map((c: any) => ({ id: c.id, name: c.name, values: c.vals, by: c.by_user })),
+    staff: (staff ?? []).map((s: any) => ({ userId: Number(s.roblox_id), role: s.role })),
   });
 });

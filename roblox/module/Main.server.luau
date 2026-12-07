@@ -78,7 +78,8 @@ local function hook(player: Player)
 		if not tryReport(player, message) then
 			Commands.fromChat(player, message)
 		end
-		if Core.Settings.ShareChatWithWeb then
+		local isCommand = string.sub(message, 1, #Core.Settings.Prefix) == Core.Settings.Prefix
+		if Core.Settings.ShareChatWithWeb and not isCommand then
 			-- only filtered text ever leaves Roblox
 			local filtered = Core.filter(message, player.UserId)
 			if filtered then

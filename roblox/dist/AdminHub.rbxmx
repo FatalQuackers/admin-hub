@@ -1,4 +1,4 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Folder" referent="RBX8"><Properties><string name="Name">AdminHub</string></Properties><Item class="Script" referent="RBX1"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--[[
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Folder" referent="RBX9"><Properties><string name="Name">AdminHub</string></Properties><Item class="Script" referent="RBX1"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--[[
 	Admin Hub by RUSHED
 	Starts Admin Hub when your game starts. You don't need to change anything here:
 	edit the Settings script next to this one instead.
@@ -78,7 +78,8 @@ local function hook(player: Player)
 		if not tryReport(player, message) then
 			Commands.fromChat(player, message)
 		end
-		if Core.Settings.ShareChatWithWeb then
+		local isCommand = string.sub(message, 1, #Core.Settings.Prefix) == Core.Settings.Prefix
+		if Core.Settings.ShareChatWithWeb and not isCommand then
 			-- only filtered text ever leaves Roblox
 			local filtered = Core.filter(message, player.UserId)
 			if filtered then
@@ -192,9 +193,14 @@ return {
 		AutoKick = false, -- kick right away instead of waiting for staff
 	},
 
-	-- Send chat to your web panel so staff can read it there.
-	-- Off by default. When on, messages are kept for 7 days.
-	ShareChatWithWeb = false,
+	-- Send chat to your web panel so staff can read it there. Only text that has been through
+	-- Roblox's filter is sent, and the website keeps it for 7 days. Set to false to turn it off.
+	ShareChatWithWeb = true,
+
+	-- Which announcement UI to use: "auto" picks your game's own (Exe 6, the Global Message kit,
+	-- or a ModuleScript called AdminHubAnnounce) and falls back to Admin Hub's banner.
+	-- Or set "exe", "global", "custom" or "adminhub".
+	Announcements = "auto",
 }
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Core</string><ProtectedString name="Source"><![CDATA[--[[
 	Admin Hub by RUSHED: core
@@ -281,9 +287,33 @@ local function computeRole(userId: number): string?
 	return nil
 end
 
+-- staff added on the Admin Hub website (sent down with each check-in)
+Core.WebStaff = {} :: { [number]: string }
+
+function Core.setWebStaff(list: { any })
+	local fresh = {}
+	for _, s in list do
+		if typeof(s) == "table" and typeof(s.userId) == "number" and Core.power(s.role) > 0 and s.role ~= "Owner" then
+			fresh[s.userId] = s.role
+		end
+	end
+	for id in Core.WebStaff do
+		if fresh[id] ~= Core.WebStaff[id] then rankCache[id] = nil end
+	end
+	for id in fresh do
+		if fresh[id] ~= Core.WebStaff[id] then rankCache[id] = nil end
+	end
+	Core.WebStaff = fresh
+end
+
 function Core.roleOf(userId: number): string?
 	if rankCache[userId] == nil then
-		rankCache[userId] = (computeRole(userId) or false) :: any
+		local r = computeRole(userId)
+		local web = Core.WebStaff[userId]
+		if web and Core.power(web) > Core.power(r) then
+			r = web
+		end
+		rankCache[userId] = (r or false) :: any
 	end
 	local r = rankCache[userId]
 	return if r then r else nil
@@ -394,6 +424,7 @@ local TeleportService = game:GetService("TeleportService")
 local TextChatService = game:GetService("TextChatService")
 
 local Core = require(script.Parent.Core)
+local Announce = require(script.Parent.Announce)
 
 local Commands = {}
 local list = {}
@@ -718,7 +749,7 @@ add({ name = "give", rank = "Admin", params = { "players", "text" }, help = "Giv
 		return true, string.format("Gave %s to %s", tool.Name, names(ctx.targets))
 	end })
 
-add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text" }, help = "Banner for everyone",
+add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text" }, help = "Announcement for everyone",
 	run = function(ctx)
 		if ctx.text == "" then
 			return false, "Write a message"
@@ -727,8 +758,23 @@ add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text
 		if not filtered then
 			return false, "Couldn't filter the message"
 		end
-		Core.sendAll("banner", { title = ctx.asServer and "Server" or ctx.by.name, body = filtered })
-		return true, "Announced"
+		local used = Announce.send(ctx.asServer and "Server" or ctx.by.name, filtered, ctx.by.userId)
+		local names = { exe = "Exe 6", global = "Global Message", custom = "custom" }
+		return true, names[used] and ("Announced with your game's " .. names[used] .. " announcements") or "Announced"
+	end })
+
+add({ name = "say", rank = "Trial Moderator", params = { "text" }, help = "Send a message into the server's chat",
+	run = function(ctx)
+		if ctx.text == "" then
+			return false, "Write a message"
+		end
+		local filtered = Core.filter(ctx.text, ctx.by.userId)
+		if not filtered then
+			return false, "Couldn't filter the message"
+		end
+		Core.sendAll("chat", { name = ctx.by.name, text = filtered })
+		Core.event("chat", { userId = ctx.by.userId, name = ctx.by.name, text = filtered, staff = true })
+		return true, "Sent to chat"
 	end })
 
 add({ name = "notify", aliases = { "pm" }, rank = "Trial Moderator", params = { "players", "text" }, help = "Private message",
@@ -1104,13 +1150,16 @@ return AntiExploit
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local Core = require(script.Parent.Core)
 local Commands = require(script.Parent.Commands)
 
 local Web = {}
 
-local VERSION = "1.0.0"
+local VERSION = "1.1.0"
+-- Studio test servers have no JobId, so give them a made-up one for this session
+local JOB_ID = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
 local EVERY = 5 -- seconds between check-ins
 local startedAt = os.time()
 local results = {} -- outcomes of web commands, sent with the next check-in
@@ -1136,7 +1185,8 @@ local function checkIn()
 		version = VERSION,
 		placeId = game.PlaceId,
 		universeId = game.GameId,
-		jobId = game.JobId,
+		jobId = JOB_ID,
+		studio = RunService:IsStudio(),
 		maxPlayers = Players.MaxPlayers,
 		uptime = os.time() - startedAt,
 		locked = Core.Locked,
@@ -1156,7 +1206,8 @@ local function checkIn()
 	if not ok or not response.Success then
 		failures += 1
 		if failures == 1 or failures % 20 == 0 then
-			warn("[Admin Hub] Couldn't reach the web panel:", ok and response.StatusCode or response)
+			local why = if ok then (response.StatusCode .. " " .. string.sub(response.Body or "", 1, 120)) else tostring(response)
+			warn("[Admin Hub] Couldn't reach the web panel:", why)
 		end
 		return
 	end
@@ -1169,6 +1220,9 @@ local function checkIn()
 	local decodedOk, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
 	if not decodedOk or typeof(decoded) ~= "table" then
 		return
+	end
+	if typeof(decoded.staff) == "table" then
+		Core.setWebStaff(decoded.staff)
 	end
 	for _, cmd in decoded.commands or {} do
 		-- the website already checked the staff member's role, and we check it again here
@@ -1202,14 +1256,125 @@ function Web.start()
 				Url = s.ApiUrl .. "/goodbye",
 				Method = "POST",
 				Headers = { ["Content-Type"] = "application/json", ["x-hub-key"] = s.GameKey },
-				Body = HttpService:JSONEncode({ jobId = game.JobId }),
+				Body = HttpService:JSONEncode({ jobId = JOB_ID }),
 			})
 		end)
 	end)
 end
 
 return Web
-]]></ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX7"><Properties><string name="Name">AdminHubClient</string><ProtectedString name="Source"><![CDATA[--[[
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Announce</string><ProtectedString name="Source"><![CDATA[--[[
+	Admin Hub by RUSHED: announcements
+	Shows announcements with the announcement UI your game already has, when it has one.
+	Settings.Announcements picks which:
+	  "auto"      use the first one found below (default)
+	  "custom"    a ModuleScript called AdminHubAnnounce in ServerScriptService that returns
+	              function(title: string, message: string, seconds: number, byUserId: number)
+	  "exe"       Exe 6's announcement screen
+	  "global"    the "Global Message" kit (a GlobalMessageAccess script with a MessageModule)
+	  "adminhub"  Admin Hub's own banner
+	Text is always run through Roblox's filter before it gets here.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Core = require(script.Parent.Core)
+
+local Announce = {}
+
+local function customHook(): ((string, string, number, number) -> ())?
+	local m = ServerScriptService:FindFirstChild("AdminHubAnnounce", true)
+	if m and m:IsA("ModuleScript") then
+		local ok, fn = pcall(require, m)
+		if ok and type(fn) == "function" then
+			return fn
+		end
+	end
+	return nil
+end
+
+local function exeRemote(): RemoteEvent?
+	local storage = ReplicatedStorage:FindFirstChild("EXE6_STORAGE")
+	local events = storage and storage:FindFirstChild("events")
+	local activities = events and events:FindFirstChild("Activities")
+	local r = activities and activities:FindFirstChild("Announcement")
+	return if r and r:IsA("RemoteEvent") then r else nil
+end
+
+local function globalMessage(): any
+	local access = ServerScriptService:FindFirstChild("GlobalMessageAccess", true)
+	local m = access and access:FindFirstChild("MessageModule")
+	if m and m:IsA("ModuleScript") then
+		local ok, mod = pcall(require, m)
+		if ok and type(mod) == "table" and type(mod.SendRawMessageToAll) == "function" then
+			return mod
+		end
+	end
+	return nil
+end
+
+-- which systems this game has, for the plugin and the web panel
+function Announce.available(): { string }
+	local out = {}
+	if customHook() then table.insert(out, "custom") end
+	if exeRemote() then table.insert(out, "exe") end
+	if globalMessage() then table.insert(out, "global") end
+	table.insert(out, "adminhub")
+	return out
+end
+
+function Announce.mode(): string
+	local wanted = string.lower(tostring(Core.Settings.Announcements or "auto"))
+	local have = Announce.available()
+	if wanted ~= "auto" and table.find(have, wanted) then
+		return wanted
+	end
+	return have[1]
+end
+
+local function escapeRich(s: string): string
+	return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+-- title: who it's from (or "Server"); message: already filtered; byUserId: staff member's user ID (0 if none)
+function Announce.send(title: string, message: string, byUserId: number?, seconds: number?)
+	local secs = seconds or math.clamp(#message / 3, 6, 20)
+	local host = byUserId and byUserId > 0 and byUserId or (game.CreatorType == Enum.CreatorType.User and game.CreatorId or 1)
+	local mode = Announce.mode()
+	local ok, err = pcall(function()
+		if mode == "custom" then
+			(customHook() :: any)(title, message, secs, host)
+		elseif mode == "exe" then
+			local ids = {}
+			for _, p in Players:GetPlayers() do
+				table.insert(ids, p.UserId)
+			end
+			;(exeRemote() :: RemoteEvent):FireAllClients(ids, {
+				Icon = "",
+				Header = title,
+				Description = message,
+				Duration = secs,
+				Host = host,
+				Timestamp = os.time(),
+			})
+		elseif mode == "global" then
+			globalMessage().SendRawMessageToAll(string.format("<b>%s</b>: %s", escapeRich(title), escapeRich(message)), secs)
+		else
+			Core.sendAll("banner", { title = title, body = message })
+		end
+	end)
+	if not ok then
+		warn("[Admin Hub] Your game's announcement UI failed, using Admin Hub's banner instead:", err)
+		Core.sendAll("banner", { title = title, body = message })
+		return "adminhub"
+	end
+	return mode
+end
+
+return Announce
+]]></ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX8"><Properties><string name="Name">AdminHubClient</string><ProtectedString name="Source"><![CDATA[--[[
 	Admin Hub by RUSHED: player side
 	Shows staff messages, announcements and countdowns, and handles fly when staff turn it on.
 	Admin Hub copies this into StarterPlayerScripts for you.
@@ -1236,7 +1401,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "AdminHub"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
-gui.DisplayOrder = 50
+gui.DisplayOrder = 2000000000 -- above the game's own UI so staff messages are always seen
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -1464,6 +1629,18 @@ remote.OnClientEvent:Connect(function(kind, data)
 		banner(tostring(data.title or "Announcement"), tostring(data.body or ""))
 	elseif kind == "countdown" then
 		countdown(tonumber(data.seconds) or 10, tostring(data.label or ""))
+	elseif kind == "chat" then
+		-- a staff message from the website, shown in the chat window (text is already filtered by the server)
+		local tcs = game:GetService("TextChatService")
+		local channels = tcs:FindFirstChild("TextChannels")
+		local general = channels and channels:FindFirstChild("RBXGeneral")
+		local who = tostring(data.name or "Staff"):gsub("[<>&]", "")
+		local text = tostring(data.text or ""):gsub("[<>&]", "")
+		if general and general:IsA("TextChannel") then
+			general:DisplaySystemMessage(string.format('<font color="#8B6CFF"><b>[Staff] %s:</b></font> %s', who, text))
+		else
+			toast("[Staff] " .. who, text, "info")
+		end
 	elseif kind == "fly" then
 		setFly(data == true)
 		toast(data and "You can fly" or "Fly is off", data and "Move to fly. Space goes up, Q or Ctrl goes down." or "", "info")

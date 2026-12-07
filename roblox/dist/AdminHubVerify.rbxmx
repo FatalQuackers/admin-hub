@@ -1,4 +1,4 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Folder" referent="RBX12"><Properties><string name="Name">AdminHubVerify</string></Properties><Item class="Script" referent="RBX10"><Properties><string name="Name">VerifyServer</string><ProtectedString name="Source"><![CDATA[--!strict
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Folder" referent="RBX13"><Properties><string name="Name">AdminHubVerify</string></Properties><Item class="Script" referent="RBX11"><Properties><string name="Name">VerifyServer</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Admin Hub Verify: sign in to the Admin Hub website by joining this game.
 -- The website shows a 6-letter code. It arrives here through the join link (launch data),
 -- or the player types it. This server tells Admin Hub which Roblox account used the code.
@@ -70,7 +70,7 @@ if VERIFY_KEY and VERIFY_KEY ~= "" then
 		Headers = { ["Content-Type"] = "application/json", ["x-verify-key"] = VERIFY_KEY :: string }, Body = "{}",
 	})
 end
-]]></ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX11"><Properties><string name="Name">VerifyClient</string><ProtectedString name="Source"><![CDATA[--!strict
+]]></ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">VerifyClient</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Admin Hub Verify: the sign-in screen.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
