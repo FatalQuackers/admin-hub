@@ -20,6 +20,7 @@ const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 let lastTidy = 0;
+const lastStaff = new Map<string, string>(); // game id -> last staff setup saved, so we only write changes
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -61,6 +62,22 @@ Deno.serve(async (req) => {
       studio: body.studio === true,
     },
   });
+
+  // 1b. staff set up in the game (plugin Staff tab), so the website can list them and let them sign in
+  const sc = body.staffConfig as any;
+  if (sc && typeof sc === "object") {
+    const roles = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
+    const users = (Array.isArray(sc.users) ? sc.users : []).slice(0, 200)
+      .filter((u: any) => num(u?.userId) && roles.includes(u?.role) && u.role !== "Owner")
+      .map((u: any) => ({ userId: u.userId, role: u.role }));
+    const ranks: Record<string, number> = {};
+    for (const r of roles) { const v = num(sc.groupRanks?.[r]); if (v !== null && v >= 0 && v <= 255) ranks[r] = v; }
+    const clean = JSON.stringify({ ownerId: num(sc.ownerId), groupId: num(sc.groupId) || 0, groupRanks: ranks, users });
+    if (lastStaff.get(game.id) !== clean) {
+      const { error } = await db.from("ah_config").upsert({ key: `staff:${game.id}`, value: clean });
+      if (!error) lastStaff.set(game.id, clean);
+    }
+  }
 
   // 2. activity from in-game commands
   const logs = (Array.isArray(body.logs) ? body.logs : []).slice(0, 200).map((l: any) => ({

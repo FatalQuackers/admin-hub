@@ -83,6 +83,19 @@ local function computeRole(userId: number): string?
 	return nil
 end
 
+-- the game's owner (for a group game, the group's owner), worked out once
+local ownerIdCache: number? = nil
+function Core.ownerId(): number?
+	if ownerIdCache then return ownerIdCache end
+	if game.CreatorType == Enum.CreatorType.User then
+		ownerIdCache = game.CreatorId
+	else
+		local ok, info = pcall(GroupService.GetGroupInfoAsync, GroupService, game.CreatorId)
+		if ok and info and info.Owner then ownerIdCache = info.Owner.Id end
+	end
+	return ownerIdCache
+end
+
 -- staff added on the Admin Hub website (sent down with each check-in)
 Core.WebStaff = {} :: { [number]: string }
 

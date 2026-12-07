@@ -494,9 +494,26 @@
   };
   views.staff = () => {
     const manage = can("Head Admin");
-    view.innerHTML = `${head("Staff", "The game's owner is always Owner. Roles set here work alongside any you set in game.")}
+    view.innerHTML = `${head("Staff", "The game's owner is always Owner. Staff set in Studio and staff added here can both sign in; each person gets the higher of their roles.")}
       ${manage ? `<form class="tile" id="addstaff" style="margin-bottom:14px"><div class="two"><div class="field"><label for="s-user">Roblox username</label><input class="input" id="s-user" placeholder="HelperHannah" autocomplete="off"></div><div class="field"><label for="s-role">Role</label><select class="input" id="s-role">${ROLES.slice(0, 4).filter((r) => G.role === "Owner" || power(r) < power(G.role)).map((r) => `<option>${r}</option>`).join("")}</select></div></div><div><button class="btn btn-accent" type="submit">${ic("user-plus")}Add staff</button></div></form>` : ""}
-      <section class="tile"><div class="list"><div class="row-item"><div class="grow"><b>Owner</b><span class="sub">Roblox user ${esc(G.game.ownerId)}</span></div><span class="pill pill-accent">Owner</span></div>${G.staff.map((s) => `<div class="row-item"><div class="grow"><b>${esc(s.username)}</b><span class="sub">${esc(s.role)}</span></div>${manage && (G.role === "Owner" || power(s.role) < power(G.role)) ? `<button class="btn btn-sm btn-danger" data-rm="${s.roblox_id}">Remove</button>` : `<span class="pill">${esc(s.role)}</span>`}</div>`).join("")}</div></section>`;
+      <section class="tile" id="ingame-staff" style="margin-bottom:14px"><div class="tile-head"><h3>${ic("gamepad-2")}Set in Studio</h3></div><p class="muted">Loading the staff set up in your game...</p></section>
+      <section class="tile"><div class="tile-head"><h3>${ic("globe")}Added on the website</h3></div><div class="list"><div class="row-item"><div class="grow"><b>Owner</b><span class="sub">Roblox user ${esc(G.game.ownerId)}</span></div><span class="pill pill-accent">Owner</span></div>${G.staff.map((s) => `<div class="row-item"><div class="grow"><b>${esc(s.username)}</b><span class="sub">${esc(s.role)}</span></div>${manage && (G.role === "Owner" || power(s.role) < power(G.role)) ? `<button class="btn btn-sm btn-danger" data-rm="${s.roblox_id}">Remove</button>` : `<span class="pill">${esc(s.role)}</span>`}</div>`).join("")}</div></section>`;
+    (async () => {
+      const box = $("#ingame-staff"); if (!box) return;
+      let d; try { d = (await call(`/games/${gameId}/staff`)).inGame; } catch { d = undefined; }
+      if (!document.body.contains(box)) return;
+      const headHtml = `<div class="tile-head"><h3>${ic("gamepad-2")}Set in Studio</h3></div>`;
+      if (!d) { box.innerHTML = headHtml + `<p class="muted">Nothing from your game yet. Staff you add in the Admin Hub plugin's Staff tab show up here once a server running Admin Hub 1.1 or later checks in. Click Update in the plugin, Save, then publish.</p>`; paint(); return; }
+      const rows = [];
+      if (d.owner) rows.push(`<div class="row-item"><div class="grow"><b>${esc(d.owner.username)}</b><span class="sub">Game owner</span></div><span class="pill pill-accent">Owner</span></div>`);
+      d.users.forEach((u) => rows.push(`<button class="row-item linkish" data-profile="${u.userId}"><span class="grow"><b>${esc(u.username)}</b><span class="sub">Added by user ID in the plugin</span></span><span class="pill">${esc(u.role)}</span></button>`));
+      const ranks = Object.entries(d.groupRanks || {}).filter(([r]) => r !== "Owner").sort((a, b) => b[1] - a[1]);
+      box.innerHTML = headHtml + `<p class="muted">These people can sign in here with the same role they have in game. Change them in the Admin Hub plugin in Studio, then publish.</p>`
+        + (rows.length ? `<div class="list">${rows.join("")}</div>` : "")
+        + (d.groupId ? `<div class="tile-head" style="margin-top:12px"><h3>${ic("users")}Group: ${esc(d.groupName || d.groupId)}</h3></div><div class="list">${ranks.map(([r, n]) => `<div class="row-item"><div class="grow"><b>${esc(r)}</b><span class="sub">Rank ${n} and above</span></div></div>`).join("")}</div>` : "");
+      $$("[data-profile]", box).forEach((b) => (b.onclick = () => openPlayer(Number(b.dataset.profile))));
+      paint();
+    })();
     $("#addstaff")?.addEventListener("submit", async (e) => { e.preventDefault(); try { const r = await call(`/games/${gameId}/staff`, { method: "POST", body: JSON.stringify({ username: $("#s-user").value.trim(), role: $("#s-role").value }) }); toast(`${r.user.name} is now ${$("#s-role").value}`, "They can sign in on this page to use the panel.", "user-plus"); await poll(false); render(); } catch (err) { toast("Couldn't add them", err.message, "triangle-alert"); } });
     $$("[data-rm]").forEach((b) => (b.onclick = async () => { try { await call(`/games/${gameId}/staff/${b.dataset.rm}`, { method: "DELETE" }); toast("Removed from staff", "", "user-minus"); await poll(false); render(); } catch (err) { toast("Couldn't remove", err.message, "triangle-alert"); } }));
   };

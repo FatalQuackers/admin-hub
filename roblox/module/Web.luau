@@ -39,6 +39,21 @@ local function playerList()
 	return out
 end
 
+local function staffConfig()
+	local users = {}
+	for id, role in Core.Settings.Users or {} do
+		if typeof(id) == "number" and typeof(role) == "string" then
+			table.insert(users, { userId = id, role = role })
+		end
+	end
+	return {
+		ownerId = Core.ownerId(),
+		groupId = tonumber(Core.Settings.GroupId) or 0,
+		groupRanks = Core.Settings.GroupRanks or {},
+		users = users,
+	}
+end
+
 local function checkIn()
 	local body = {
 		version = VERSION,
@@ -48,6 +63,8 @@ local function checkIn()
 		studio = RunService:IsStudio(),
 		-- so the website can explain empty pages (for example chat sharing turned off)
 		info = { chat = Core.Settings.ShareChatWithWeb == true, prefix = Core.Settings.Prefix, announce = Announce.mode() },
+		-- staff set up in the plugin, so the website can list them and let them sign in
+		staffConfig = staffConfig(),
 		maxPlayers = Players.MaxPlayers,
 		uptime = os.time() - startedAt,
 		locked = Core.Locked,

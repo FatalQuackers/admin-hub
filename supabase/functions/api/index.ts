@@ -57,12 +57,50 @@ async function currentUser(req: Request) {
   return { id: Number(data.roblox_id), username: u?.username as string, display: (u?.display_name ?? u?.username) as string, token };
 }
 
+// staff set up in the game itself (plugin Staff tab), saved by the hub from check-ins
+type GameStaff = { ownerId: number | null; groupId: number; groupRanks: Record<string, number>; users: { userId: number; role: string }[] };
+async function gameStaff(gameId: string): Promise<GameStaff | null> {
+  const { data } = await db.from("ah_config").select("value").eq("key", `staff:${gameId}`).maybeSingle();
+  try { return data ? JSON.parse(data.value) : null; } catch { return null; }
+}
+async function groupRanksOf(userId: number): Promise<Record<number, number>> {
+  const r = await robloxJson(`https://groups.roblox.com/v2/users/${userId}/groups/roles`);
+  const out: Record<number, number> = {};
+  for (const g of r?.data ?? []) if (g?.group?.id) out[Number(g.group.id)] = Number(g.role?.rank ?? 0);
+  return out;
+}
+// the game's real owner, asked of Roblox (a group game's owner is the group's owner); cached for 10 minutes
+const ownerCache = new Map<number, { id: number | null; at: number }>();
+async function trueOwner(universeId: number): Promise<number | null> {
+  const hit = ownerCache.get(universeId);
+  if (hit && Date.now() - hit.at < 600_000) return hit.id;
+  const g = await robloxJson(`https://games.roblox.com/v1/games?universeIds=${universeId}`);
+  const creator = g?.data?.[0]?.creator;
+  let id: number | null = null;
+  if (creator?.type === "User") id = Number(creator.id);
+  else if (creator?.type === "Group") id = Number((await robloxJson(`https://groups.roblox.com/v1/groups/${creator.id}`))?.owner?.userId ?? 0) || null;
+  ownerCache.set(universeId, { id, at: Date.now() });
+  return id;
+}
+
+// staff roles from the game's own setup; never Owner (the owner is checked with Roblox, above)
+function roleFromGame(cfg: GameStaff | null, userId: number, groups: Record<number, number> | null): string | null {
+  if (!cfg) return null;
+  let best: string | null = cfg.users?.find((u) => u.userId === userId)?.role ?? null;
+  const rank = cfg.groupId && groups ? groups[cfg.groupId] : 0;
+  if (rank) for (const [r, min] of Object.entries(cfg.groupRanks ?? {})) if (r !== "Owner" && rank >= min && power(r) > power(best)) best = r;
+  return best;
+}
+const higher = (a: string | null, b: string | null) => (power(b) > power(a) ? b : a);
+
 async function roleIn(gameId: string, userId: number) {
   const { data: game } = await db.from("ah_games").select("id, owner_id, name, universe_id, key_hint").eq("id", gameId).maybeSingle();
   if (!game) return { game: null, role: null };
-  if (Number(game.owner_id) === userId) return { game, role: "Owner" };
+  if (Number(game.owner_id) === userId || (await trueOwner(Number(game.universe_id))) === userId) return { game, role: "Owner" };
   const { data: s } = await db.from("ah_staff").select("role").eq("game_id", gameId).eq("roblox_id", userId).maybeSingle();
-  return { game, role: (s?.role as string) ?? null };
+  const cfg = await gameStaff(gameId);
+  const groups = cfg?.groupId ? await groupRanksOf(userId) : null;
+  return { game, role: higher((s?.role as string) ?? null, roleFromGame(cfg, userId, groups)) };
 }
 
 async function log(gameId: string, staff: string, action: string, target = "", detail = "", server = "") {
@@ -87,6 +125,24 @@ async function userByName(username: string) {
   });
   const u = r?.data?.[0];
   return u ? { id: Number(u.id), name: u.name as string, display: u.displayName as string } : null;
+}
+
+// the game's own staff setup with names, for the Staff page
+async function describeGameStaff(gameId: string) {
+  const cfg = await gameStaff(gameId);
+  if (!cfg) return null;
+  const ids = [...new Set([...(cfg.users ?? []).map((u) => u.userId), ...(cfg.ownerId ? [cfg.ownerId] : [])])].slice(0, 100);
+  const names: Record<number, string> = {};
+  if (ids.length) {
+    const r = await robloxJson("https://users.roblox.com/v1/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userIds: ids, excludeBannedUsers: false }) });
+    for (const u of r?.data ?? []) names[Number(u.id)] = u.name;
+  }
+  const group = cfg.groupId ? await robloxJson(`https://groups.roblox.com/v1/groups/${cfg.groupId}`) : null;
+  return {
+    owner: cfg.ownerId ? { userId: cfg.ownerId, username: names[cfg.ownerId] ?? String(cfg.ownerId) } : null,
+    users: (cfg.users ?? []).map((u) => ({ ...u, username: names[u.userId] ?? String(u.userId) })),
+    groupId: cfg.groupId || 0, groupName: group?.name ?? null, groupRanks: cfg.groupRanks ?? {},
+  };
 }
 
 async function headshots(ids: number[]): Promise<Record<number, string>> {
@@ -167,11 +223,28 @@ Deno.serve(async (req) => {
     if (path === "/me" && req.method === "GET") {
       const { data: owned } = await db.from("ah_games").select("id, name, universe_id, key_hint").eq("owner_id", user.id);
       const { data: staffRows } = await db.from("ah_staff").select("role, ah_games(id, name, universe_id)").eq("roblox_id", user.id);
-      const games = [
-        ...(owned ?? []).map((g) => ({ ...g, role: "Owner" })),
-        ...(staffRows ?? []).map((s: any) => ({ ...s.ah_games, role: s.role })),
-      ];
-      return json({ user: { id: user.id, username: user.username, display: user.display }, games });
+      const byId = new Map<string, any>();
+      for (const g of owned ?? []) byId.set(g.id, { ...g, role: "Owner" });
+      for (const s of (staffRows ?? []) as any[]) if (s.ah_games && !byId.has(s.ah_games.id)) byId.set(s.ah_games.id, { ...s.ah_games, role: s.role });
+      // games whose own staff setup (plugin Staff tab) includes this person
+      const { data: cfgRows } = await db.from("ah_config").select("key, value").like("key", "staff:%");
+      let groups: Record<number, number> | null = null;
+      for (const row of cfgRows ?? []) {
+        let cfg: GameStaff; try { cfg = JSON.parse(row.value); } catch { continue; }
+        if (cfg.groupId && !groups) groups = await groupRanksOf(user.id);
+        const gid = row.key.slice(6);
+        let r = roleFromGame(cfg, user.id, groups);
+        if (cfg.ownerId === user.id) {
+          const { data: g0 } = await db.from("ah_games").select("universe_id").eq("id", gid).maybeSingle();
+          if (g0 && (await trueOwner(Number(g0.universe_id))) === user.id) r = "Owner";
+        }
+        if (!r) continue;
+        const have = byId.get(gid);
+        if (have) { have.role = higher(have.role, r); continue; }
+        const { data: g } = await db.from("ah_games").select("id, name, universe_id").eq("id", gid).maybeSingle();
+        if (g) byId.set(gid, { ...g, role: r });
+      }
+      return json({ user: { id: user.id, username: user.username, display: user.display }, games: [...byId.values()] });
     }
 
     if (path === "/lookup" && req.method === "GET") {
@@ -350,7 +423,7 @@ Deno.serve(async (req) => {
         const canManage = role === "Owner" || role === "Head Admin";
         if (req.method === "GET") {
           const { data } = await db.from("ah_staff").select("roblox_id, username, role, added_at").eq("game_id", gid).order("added_at");
-          return json({ staff: data ?? [] });
+          return json({ staff: data ?? [], inGame: await describeGameStaff(gid) });
         }
         if (!canManage) return fail("Only the Owner and Head Admins can change staff", 403);
         if (req.method === "POST") {
