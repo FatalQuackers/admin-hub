@@ -274,26 +274,31 @@
     }));
   }
 
-  const playerState = { q: "" };
+  const playerState = { q: "", users: null, looked: "" };
   views.players = () => {
     view.innerHTML = `${head("Players", "Everyone online right now. Search any Roblox username or user ID to look someone up, even if they're offline.", can("Moderator") ? `<button class="btn" id="banname">${ic("user-x")}Ban by username</button>` : "")}
       <div class="toolbar"><form class="search" id="pform">${ic("search")}<input type="search" id="pq" placeholder="Search a name, or press Enter to look up any Roblox user" value="${esc(playerState.q)}" autocomplete="off" aria-label="Search players"></form></div>
       <section class="tile" id="plist"></section><section class="tile" id="plookup" style="margin-top:14px" hidden></section>`;
     const draw = () => { const el = $("#plist"); if (!el) return; const q = playerState.q.toLowerCase(); const list = players().filter((p) => !q || p.name.toLowerCase().includes(q) || (p.display || "").toLowerCase().includes(q) || String(p.userId) === q); el.innerHTML = `<div class="tile-head"><h3>${ic("radio")}Online now <span class="muted" style="font-weight:600">${list.length}</span></h3></div>` + (list.length ? `<div class="list">${list.map(playerRow).join("")}</div>` : empty("users", q ? `No one online matches "${esc(playerState.q)}"` : "No one is online", q ? "Press Enter to look them up on Roblox instead." : "Players show up here when servers are running.")); bindPlayerButtons(el); paint(); };
-    const lookup = async () => {
-      const q = playerState.q.trim(); const box = $("#plookup");
-      if (!/^[A-Za-z0-9_]{3,20}$|^\d{1,15}$/.test(q)) { box.hidden = true; return; }
-      box.hidden = false; box.innerHTML = `<div class="tile-head"><h3>${ic("globe")}On Roblox</h3></div><p class="muted">Looking up ${esc(q)}...</p>`; paint();
-      try {
-        const { users } = await call(`/games/${gameId}/search?q=${encodeURIComponent(q)}`);
-        box.innerHTML = `<div class="tile-head"><h3>${ic("globe")}On Roblox</h3></div>` + (users.length ? `<div class="list">${users.map((u) => `<button class="row-item linkish" data-profile="${u.id}"><span class="av">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : ""}</span><span class="grow"><b>${esc(u.display)} <span class="muted" style="font-weight:500">@${esc(u.name)}</span></b><span class="sub">User ID ${u.id}</span></span>${ic("chevron-right")}</button>`).join("")}</div>` : `<p class="muted">No Roblox user called ${esc(q)}.</p>`);
-        $$("[data-profile]", box).forEach((b) => (b.onclick = () => openPlayer(Number(b.dataset.profile)))); paint();
-      } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    const drawLookup = () => {
+      const box = $("#plookup"); if (!box) return;
+      if (!playerState.users) { box.hidden = true; return; }
+      box.hidden = false;
+      box.innerHTML = `<div class="tile-head"><h3>${ic("globe")}On Roblox</h3></div>` + (playerState.users === "loading" ? `<p class="muted">Looking up ${esc(playerState.looked)}...</p>` : typeof playerState.users === "string" ? `<p class="muted">${esc(playerState.users)}</p>` : playerState.users.length ? `<div class="list">${playerState.users.map((u) => `<button class="row-item linkish" data-profile="${u.id}"><span class="av">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : ""}</span><span class="grow"><b>${esc(u.display)} <span class="muted" style="font-weight:500">@${esc(u.name)}</span></b><span class="sub">User ID ${u.id}</span></span>${ic("chevron-right")}</button>`).join("")}</div>` : `<p class="muted">No Roblox user called ${esc(playerState.looked)}.</p>`);
+      $$("[data-profile]", box).forEach((b) => (b.onclick = () => openPlayer(Number(b.dataset.profile)))); paint();
     };
-    $("#pq").oninput = (e) => { playerState.q = e.target.value; draw(); if (!e.target.value) $("#plookup").hidden = true; };
+    const lookup = async () => {
+      const q = playerState.q.trim();
+      if (!/^[A-Za-z0-9_]{3,20}$|^\d{1,15}$/.test(q)) { playerState.users = null; drawLookup(); return; }
+      playerState.looked = q; playerState.users = "loading"; drawLookup();
+      try { playerState.users = (await call(`/games/${gameId}/search?q=${encodeURIComponent(q)}`)).users; }
+      catch (e) { playerState.users = e.message; }
+      if (playerState.looked === q) drawLookup();
+    };
+    $("#pq").oninput = (e) => { playerState.q = e.target.value; if (playerState.q.trim() !== playerState.looked) { playerState.users = null; drawLookup(); } draw(); };
     $("#pform").onsubmit = (e) => { e.preventDefault(); lookup(); };
     $("#banname")?.addEventListener("click", () => runner("ban", { offline: true }));
-    draw();
+    draw(); drawLookup();
   };
 
   // ---------- one player ----------

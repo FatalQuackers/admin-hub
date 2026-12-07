@@ -253,6 +253,17 @@ remote.OnClientEvent:Connect(function(kind, data)
 		banner(tostring(data.title or "Announcement"), tostring(data.body or ""))
 	elseif kind == "countdown" then
 		countdown(tonumber(data.seconds) or 10, tostring(data.label or ""))
+	elseif kind == "exe-announce" then
+		-- show it in Exe 6's announcement window; Exe needs the host to be one of its staff
+		local shown = pcall(function()
+			local storage = ReplicatedStorage:FindFirstChild("EXE6_STORAGE")
+			local auth = storage.events.auth.Auth:InvokeServer("IsAuthorized", data.Host)
+			assert(auth, "not Exe staff")
+			require(storage.modules.Alerts).PromptAnnounce(data)
+		end)
+		if not shown then
+			banner(tostring(data.Header or "Announcement"), tostring(data.Description or ""))
+		end
 	elseif kind == "chat" then
 		-- a staff message from the website, shown in the chat window (text is already filtered by the server)
 		local tcs = game:GetService("TextChatService")

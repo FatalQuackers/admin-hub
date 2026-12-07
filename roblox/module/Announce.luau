@@ -30,7 +30,7 @@ local function customHook(): ((string, string, number, number) -> ())?
 	return nil
 end
 
-local function exeRemote(): RemoteEvent?
+local function exeRemote(): RemoteEvent? -- Exe 6 is installed
 	local storage = ReplicatedStorage:FindFirstChild("EXE6_STORAGE")
 	local events = storage and storage:FindFirstChild("events")
 	local activities = events and events:FindFirstChild("Activities")
@@ -82,18 +82,8 @@ function Announce.send(title: string, message: string, byUserId: number?, second
 		if mode == "custom" then
 			(customHook() :: any)(title, message, secs, host)
 		elseif mode == "exe" then
-			local ids = {}
-			for _, p in Players:GetPlayers() do
-				table.insert(ids, p.UserId)
-			end
-			;(exeRemote() :: RemoteEvent):FireAllClients(ids, {
-				Icon = "",
-				Header = title,
-				Description = message,
-				Duration = secs,
-				Host = host,
-				Timestamp = os.time(),
-			})
+			-- each player's Admin Hub script opens it in Exe 6, checking first that Exe will accept it
+			Core.sendAll("exe-announce", { Icon = "", Header = title, Description = message, Duration = secs, Host = host, Timestamp = os.time() })
 		elseif mode == "global" then
 			globalMessage().SendRawMessageToAll(string.format("<b>%s</b>: %s", escapeRich(title), escapeRich(message)), secs)
 		else
