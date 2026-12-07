@@ -1,0 +1,44 @@
+--[[
+	Admin Hub by RUSHED: settings
+	This script lives in ServerScriptService, so players can never see it.
+	Only people who can edit your game can read it, including the game key.
+]]
+
+return {
+	-- Your game key from the Admin Hub website. Leave empty to use Admin Hub in game only.
+	GameKey = "",
+
+	-- Where the web panel lives. You don't need to change this.
+	ApiUrl = "https://YOUR-PROJECT.supabase.co/functions/v1/hub",
+
+	-- Type this before a command in chat, for example ;kick Name
+	Prefix = ";",
+
+	-- Give roles from a Roblox group. Set GroupId to 0 to turn this off.
+	-- Each role is given to everyone at or above that rank number in the group.
+	GroupId = 0,
+	GroupRanks = {
+		Owner = 255,
+		["Head Admin"] = 250,
+		Admin = 200,
+		Moderator = 100,
+		["Trial Moderator"] = 50,
+	},
+
+	-- Give roles to specific people by user ID, for example [12345678] = "Admin".
+	-- The game's owner is always Owner.
+	Users = {},
+
+	-- Anti-exploit checks run on the server and only watch movement.
+	AntiExploit = {
+		Enabled = true,
+		MaxSpeed = 32, -- studs per second before a player is flagged (raised automatically if your game sets a higher WalkSpeed)
+		MaxAirTime = 3, -- seconds in the air, not falling, before a player is flagged
+		MaxTeleport = 150, -- studs moved in one check before a player is flagged
+		AutoKick = false, -- kick right away instead of waiting for staff
+	},
+
+	-- Send chat to your web panel so staff can read it there.
+	-- Off by default. When on, messages are kept for 7 days.
+	ShareChatWithWeb = false,
+}

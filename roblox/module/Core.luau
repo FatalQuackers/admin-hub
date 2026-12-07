@@ -1,0 +1,185 @@
+--[[
+	Admin Hub by RUSHED: core
+	Roles, text filtering, messages to players, finding players and the activity log.
+	Everything here runs on the server.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
+local GroupService = game:GetService("GroupService")
+
+local Settings = require(script.Parent.Settings)
+
+local Core = {}
+
+Core.Settings = Settings
+Core.Roles = { "Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner" } -- index = power
+Core.Locked = false
+Core.Slowmode = 0
+Core.LogBuffer = {} -- activity waiting to be sent to the web panel
+Core.EventBuffer = {} -- reports, flags and chat waiting to be sent to the web panel
+
+-- ---------- remotes ----------
+local folder = ReplicatedStorage:FindFirstChild("AdminHub")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "AdminHub"
+	folder.Parent = ReplicatedStorage
+end
+local remote = folder:FindFirstChild("Client")
+if not remote then
+	remote = Instance.new("RemoteEvent")
+	remote.Name = "Client"
+	remote.Parent = folder
+end
+Core.Remote = remote
+
+-- ---------- roles ----------
+function Core.power(roleName: string?): number
+	if not roleName then
+		return 0
+	end
+	return table.find(Core.Roles, roleName) or 0
+end
+
+local rankCache: { [number]: string? } = {}
+
+local function computeRole(userId: number): string?
+	-- the game's owner is always Owner
+	if game.CreatorType == Enum.CreatorType.User and userId == game.CreatorId then
+		return "Owner"
+	end
+	if game.CreatorType == Enum.CreatorType.Group then
+		local ok, info = pcall(GroupService.GetGroupInfoAsync, GroupService, game.CreatorId)
+		if ok and info and info.Owner and info.Owner.Id == userId then
+			return "Owner"
+		end
+	end
+	-- people listed by user ID
+	if Settings.Users[userId] then
+		return Settings.Users[userId]
+	end
+	-- group ranks
+	if Settings.GroupId and Settings.GroupId > 0 then
+		local player = Players:GetPlayerByUserId(userId)
+		local ok, rank = pcall(function()
+			if player then
+				return player:GetRankInGroup(Settings.GroupId)
+			end
+			return 0
+		end)
+		if ok and rank and rank > 0 then
+			local best, bestPower = nil, 0
+			for roleName, minRank in Settings.GroupRanks do
+				local p = Core.power(roleName)
+				if rank >= minRank and p > bestPower then
+					best, bestPower = roleName, p
+				end
+			end
+			return best
+		end
+	end
+	return nil
+end
+
+function Core.roleOf(userId: number): string?
+	if rankCache[userId] == nil then
+		rankCache[userId] = (computeRole(userId) or false) :: any
+	end
+	local r = rankCache[userId]
+	return if r then r else nil
+end
+
+function Core.setRole(userId: number, roleName: string?)
+	rankCache[userId] = (roleName or false) :: any
+end
+
+function Core.isStaff(userId: number): boolean
+	return Core.roleOf(userId) ~= nil
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	rankCache[player.UserId] = nil
+end)
+
+-- ---------- text filtering (required by Roblox for any text shown to players) ----------
+-- Returns filtered text, or nil if the filter could not run. Never show unfiltered text.
+function Core.filter(text: string, fromUserId: number): string?
+	local ok, result = pcall(function()
+		local filtered = TextService:FilterStringAsync(text, fromUserId, Enum.TextFilterContext.PublicChat)
+		return filtered:GetNonChatStringForBroadcastAsync()
+	end)
+	if ok then
+		return result
+	end
+	warn("[Admin Hub] Text filter failed, message not shown:", result)
+	return nil
+end
+
+-- ---------- messages to players ----------
+-- kind: "notify" (small, one player), "banner" (everyone), "countdown", "fly"
+function Core.send(player: Player, kind: string, data: any)
+	remote:FireClient(player, kind, data)
+end
+
+function Core.sendAll(kind: string, data: any)
+	remote:FireAllClients(kind, data)
+end
+
+function Core.notifyStaff(title: string, body: string)
+	for _, p in Players:GetPlayers() do
+		if Core.isStaff(p.UserId) then
+			Core.send(p, "notify", { title = title, body = body })
+		end
+	end
+end
+
+-- ---------- finding players ----------
+-- query: "me", "all", "others", or the start of a username or display name
+function Core.findPlayers(query: string?, by: Player?): { Player }
+	local found = {}
+	if not query or query == "" then
+		return found
+	end
+	local q = string.lower(query)
+	if q == "me" and by then
+		return { by }
+	elseif q == "all" then
+		return Players:GetPlayers()
+	elseif q == "others" then
+		for _, p in Players:GetPlayers() do
+			if p ~= by then
+				table.insert(found, p)
+			end
+		end
+		return found
+	end
+	for _, p in Players:GetPlayers() do
+		if string.sub(string.lower(p.Name), 1, #q) == q or string.sub(string.lower(p.DisplayName), 1, #q) == q then
+			table.insert(found, p)
+		end
+	end
+	return found
+end
+
+-- ---------- activity log ----------
+function Core.log(byName: string, action: string, target: string?, detail: string?)
+	local entry = { t = os.time(), staff = byName, action = action, target = target or "", detail = detail or "" }
+	table.insert(Core.LogBuffer, entry)
+	if #Core.LogBuffer > 200 then
+		table.remove(Core.LogBuffer, 1)
+	end
+	print(string.format("[Admin Hub] %s: %s %s %s", byName, action, target or "", detail or ""))
+end
+
+function Core.event(kind: string, data: { [string]: any })
+	data.kind = kind
+	data.t = os.time()
+	table.insert(Core.EventBuffer, data)
+	if #Core.EventBuffer > 300 then
+		table.remove(Core.EventBuffer, 1)
+	end
+end
+
+return Core
