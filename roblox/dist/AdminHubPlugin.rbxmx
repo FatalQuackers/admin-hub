@@ -2055,12 +2055,14 @@ end
 -- ---------- pages ----------
 local pages = {}
 local tabButtons = {}
+local tabCount = 0
 local render
 local currentTab = "Setup"
 
 local function page(name, build)
 	pages[name] = build
-	local b = make("TextButton", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), Font = Enum.Font.BuilderSansBold, TextSize = 14, Text = name, AutoButtonColor = false, LayoutOrder = #tabButtons + 1 }, tabBar)
+	tabCount += 1
+	local b = make("TextButton", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), Font = Enum.Font.BuilderSansBold, TextSize = 14, Text = name, AutoButtonColor = false, LayoutOrder = tabCount }, tabBar)
 	padding(b, 0, 12, 0, 12)
 	corner(b, 8)
 	tabButtons[name] = b
