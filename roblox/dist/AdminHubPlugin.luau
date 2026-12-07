@@ -1602,6 +1602,11 @@ function Bridge.addCommand(def)
 		table.insert(order, def.name)
 	end
 	defs[def.name] = def
+	script:SetAttribute("Commands", #order) -- shown in Studio so you can see how many game commands synced
+end
+
+function Bridge.has(name: string): boolean
+	return defs[name] ~= nil
 end
 
 function Bridge.log(staff: any, action: string, target: string?, detail: string?)
@@ -2120,6 +2125,114 @@ task.spawn(function()
 	add("KickAll", "Kick everyone", "Kick every player (for updates)", { { key = "reason", kind = "text", label = "Reason" }, ALL }, function(c, a) return A.KickAll(c, a.everywhere, a.reason) end)
 	add("Ban", "Ban (fatalAdmin)", "Ban by username in fatalAdmin's ban list", { { key = "name", kind = "text", label = "Username", filter = false }, { key = "reason", kind = "text", label = "Reason" } }, function(c, a) return A.Ban(c, a.name, a.reason) end)
 	add("Unban", "Unban (fatalAdmin)", "Unban by username", { { key = "name", kind = "text", label = "Username", filter = false } }, function(c, a) return A.Unban(c, a.name) end)
+
+	-- 3. every other action, so nothing is missing. Fields come from each action's arguments;
+	--    actions added to fatalAdmin later still show up, with a simple values box.
+	local HttpService = game:GetService("HttpService")
+	local OWNER_ONLY = { SetAdmin = true, CodeCreate = true, CodeDelete = true, ReleaseAt = true, ReleaseCancel = true, UpdateTest = true, ResetData = true }
+	local SKIP = { Hello = true, GoTo = true, Bring = true } -- need the staff member standing in the server
+	local SIGS = {
+		Equip = { "t", "index" }, SetBar = { "t", "index" }, Inspect = { "t" }, BringToDev = { "t", "username" },
+		SayAs = { "persona", "text", "mode", "everywhere" }, SetAdmin = { "name", "grant", "rank" },
+		PollStart = { "seconds", "question", "options" }, PollStop = {}, TridentLock = { "trident", "locked" },
+		UpdateTest = { "key", "on" }, CodeCreate = { "code", "rewards", "maxUses", "days" }, CodeDelete = { "code" },
+		Cutscene = { "kind", "everywhere" }, ArenaStart = { "arena", "hpMult", "minutes", "everywhere" }, ArenaStop = { "everywhere" },
+		Event = { "kind", "arg", "minutes", "everywhere" }, CustomVote = { "title", "names", "images", "everywhere" },
+		CustomVoteReset = { "everywhere" }, ReleaseAt = { "release", "minutesFromNow" }, ReleaseCancel = { "release" },
+		ServerInfo = {}, Players = {}, AdminList = {}, BarList = {}, TridentCatalog = {}, TridentList = {}, CodeList = {},
+		ArenaList = {}, BossList = {}, ReleaseList = {},
+	}
+	-- names from a list action's result (arrays of strings, or of tables with Name / Key / Title)
+	local function namesFrom(action)
+		local okL, res = pcall(A[action] or function() end, caller({ name = "Admin Hub", userId = 0 }))
+		local out = {}
+		local function scan(t, depth)
+			if type(t) ~= "table" or depth > 2 or #out > 0 then return end
+			for _, v in t do
+				if type(v) == "string" then table.insert(out, v)
+				elseif type(v) == "table" and (v.Key or v.Name or v.Id) and type(v.Key or v.Name or v.Id) == "string" then table.insert(out, v.Key or v.Name or v.Id) end
+			end
+			if #out == 0 then for _, v in t do scan(v, depth + 1) end end
+		end
+		if okL then scan(res, 0) end
+		return out
+	end
+	local LISTS = { arena = namesFrom("ArenaList"), release = namesFrom("ReleaseList"), trident = namesFrom("TridentCatalog") }
+	local FIELD = {
+		t = P, everywhere = ALL,
+		index = { kind = "number", label = "Number", min = 1, max = 999, default = 1 },
+		username = { kind = "text", label = "Username", filter = false },
+		persona = { kind = "text", label = "Speak as", filter = false }, text = { kind = "text", label = "Message", filter = false },
+		mode = { kind = "text", label = "Mode", filter = false },
+		name = { kind = "text", label = "Username", filter = false }, grant = { kind = "bool", label = "Give admin", default = true },
+		rank = { kind = "number", label = "Rank (1-3)", min = 1, max = 3, default = 2 },
+		seconds = { kind = "number", label = "Seconds", min = 5, max = 600, default = 60 },
+		question = { kind = "text", label = "Question", filter = false },
+		options = { kind = "text", label = "Options, split with |", placeholder = "Yes | No", list = true, filter = false },
+		trident = choiceOr("trident", "Trident", LISTS.trident, "Trident name"), locked = { kind = "bool", label = "Locked", default = true },
+		key = { kind = "text", label = "Key", filter = false }, on = { kind = "bool", label = "On", default = true },
+		code = { kind = "text", label = "Code", filter = false }, rewards = { kind = "text", label = "Rewards", filter = false },
+		maxUses = { kind = "number", label = "Max uses", min = 1, max = 1000000, default = 100 },
+		days = { kind = "number", label = "Days", min = 1, max = 365, default = 7 },
+		kind = { kind = "text", label = "Kind", filter = false }, arg = { kind = "text", label = "Extra", filter = false },
+		arena = choiceOr("arena", "Arena", LISTS.arena, "Arena key"),
+		hpMult = { kind = "number", label = "HP multiplier", min = 0.1, max = 100, default = 1 },
+		minutes = { kind = "number", label = "Minutes", min = 0, max = 240, default = 10 },
+		title = { kind = "text", label = "Title", filter = false },
+		names = { kind = "text", label = "Names, split with |", list = true, filter = false },
+		images = { kind = "text", label = "Image ids, split with |", list = true, filter = false },
+		release = choiceOr("release", "Release", LISTS.release, "Release key"),
+		minutesFromNow = { kind = "number", label = "Minutes from now", min = 0, max = 100000, default = 60 },
+	}
+	local function nice(action) return (action:gsub("(%l)(%u)", "%1 %2"):gsub("^%u", string.upper)) end
+	local function summary(res)
+		if type(res) ~= "table" then return true, tostring(res) end
+		if res.Ok == false then return false, tostring(res.Reason or "Didn't work") end
+		if res.Message then return true, tostring(res.Message) end
+		local copy = table.clone(res) copy.Ok = nil
+		local okJ, j = pcall(HttpService.JSONEncode, HttpService, copy)
+		return true, okJ and (j == "[]" and "Done" or j:sub(1, 280)) or "Done"
+	end
+	local function split(v)
+		local out = {}
+		for part in string.gmatch(tostring(v or ""), "[^|]+") do
+			local x = part:gsub("^%s+", ""):gsub("%s+$", "")
+			if x ~= "" then table.insert(out, x) end
+		end
+		return out
+	end
+	for action, fn in A do
+		if type(fn) ~= "function" or SKIP[action] or Bridge.has("fa_" .. action) then continue end
+		local sig = SIGS[action]
+		local params = {}
+		if sig then
+			for _, argName in sig do
+				local f = table.clone(FIELD[argName] or { kind = "text", label = nice(argName), filter = false })
+				f.key = argName
+				table.insert(params, f)
+			end
+		else
+			params = { { key = "values", kind = "text", label = "Values, split with | (players: me, all, or user IDs)", filter = false } }
+		end
+		Bridge.addCommand({
+			name = "fa_" .. action, label = nice(action), system = "fatalAdmin",
+			help = READ_ONLY[action] and "Shows information from fatalAdmin" or ("fatalAdmin's " .. nice(action) .. " action"),
+			rank = OWNER_ONLY[action] and "Owner" or (READ_ONLY[action] and "Moderator" or roleFor(action)),
+			params = params,
+			run = function(by, a)
+				local args = {}
+				if sig then
+					for i, argName in sig do
+						local f = FIELD[argName]
+						args[i] = (f and f.list) and split(a[argName]) or a[argName]
+					end
+				else
+					for i, v in split(a.values) do args[i] = tonumber(v) or v end
+				end
+				return summary(fn(caller(by), table.unpack(args, 1, sig and #sig or #args)))
+			end,
+		})
+	end
 end)
 ]=],
 	template = [=[

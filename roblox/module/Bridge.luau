@@ -52,6 +52,11 @@ function Bridge.addCommand(def)
 		table.insert(order, def.name)
 	end
 	defs[def.name] = def
+	script:SetAttribute("Commands", #order) -- shown in Studio so you can see how many game commands synced
+end
+
+function Bridge.has(name: string): boolean
+	return defs[name] ~= nil
 end
 
 function Bridge.log(staff: any, action: string, target: string?, detail: string?)
