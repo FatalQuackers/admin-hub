@@ -183,7 +183,7 @@ return {
 	GameKey = "",
 
 	-- Where the web panel lives. You don't need to change this.
-	ApiUrl = "https://YOUR-PROJECT.supabase.co/functions/v1/hub",
+	ApiUrl = "https://ddaxsaaqljibhhatyhpz.supabase.co/functions/v1/ah-hub",
 
 	-- Type this before a command in chat, for example ;kick Name
 	Prefix = ";",
