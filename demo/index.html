@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flare Web prototype</title>
+<meta name="description" content="Prototype of a browser admin panel for Roblox games in the style of Exe 6. Connects to Exe 7, Exe 6 or any custom panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Yellowtail&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="backdrop" aria-hidden="true"></div>
+
+<!-- Onboarding -->
+<section id="onboarding" class="onboarding" aria-label="Onboarding" hidden></section>
+
+<!-- App -->
+<div id="app" class="app" hidden>
+  <aside class="sidebar">
+    <div class="side-top">
+      <div class="me">
+        <span class="me-av" id="me-av"></span>
+        <div class="me-text"><b>DemoAdmin</b><span class="pill" id="me-rank">Head Admin</span></div>
+      </div>
+      <button class="search-btn" id="open-palette" type="button">
+        <i data-lucide="search"></i><span>Search</span><kbd>Ctrl K</kbd>
+      </button>
+    </div>
+    <nav class="nav" aria-label="Main" id="nav"></nav>
+    <div class="side-foot">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span id="panel-name">Flare Web</span></div>
+      <div class="conn"><span class="live-dot"></span><span id="conn-label">Parcel Dash via Exe 6</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn mobile-only" id="mobile-search" aria-label="Search or run a command"><i data-lucide="search"></i></button>
+      <div class="top-title" id="top-title"></div>
+      <div class="top-right">
+        <span class="demo-tag">Prototype with sample data. <a href="../">About Flare Web</a></span>
+        <label class="select-chip"><span class="sr-only">Game</span><i data-lucide="gamepad-2"></i><select id="game-select"></select></label>
+        <label class="select-chip"><span class="sr-only">Connected through</span><i data-lucide="plug"></i><select id="edition-select">
+          <option value="exe7">Exe 7</option><option value="exe6">Exe 6</option><option value="bridge">Bridge + custom panel</option>
+        </select></label>
+      </div>
+    </header>
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+
+  <nav class="tabbar" aria-label="Main (mobile)" id="tabbar"></nav>
+</div>
+
+<div id="modal-root"></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<script src="lucide.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

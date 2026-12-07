@@ -3,62 +3,259 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flare Web prototype</title>
-<meta name="description" content="Prototype of a browser admin panel for Roblox games in the style of Exe 6. Connects to Exe 7, Exe 6 or any custom panel.">
+<title>Flare Web: moderate your Roblox game from any browser</title>
+<meta name="description" content="Flare Web is a browser admin panel for Roblox games. Kick, ban, watch every server, catch exploiters and talk to players from your phone or PC. Works with Exe 7, Exe 6 or your own admin panel.">
+<meta property="og:title" content="Flare Web">
+<meta property="og:description" content="Moderate your Roblox game from any browser. Works with Exe 7, Exe 6 or your own admin panel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Yellowtail&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 
-<div class="backdrop" aria-hidden="true"></div>
-
-<!-- Onboarding -->
-<section id="onboarding" class="onboarding" aria-label="Onboarding" hidden></section>
-
-<!-- App -->
-<div id="app" class="app" hidden>
-  <aside class="sidebar">
-    <div class="side-top">
-      <div class="me">
-        <span class="me-av" id="me-av"></span>
-        <div class="me-text"><b>DemoAdmin</b><span class="pill" id="me-rank">Head Admin</span></div>
-      </div>
-      <button class="search-btn" id="open-palette" type="button">
-        <i data-lucide="search"></i><span>Search</span><kbd>Ctrl K</kbd>
-      </button>
-    </div>
-    <nav class="nav" aria-label="Main" id="nav"></nav>
-    <div class="side-foot">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span id="panel-name">Flare Web</span></div>
-      <div class="conn"><span class="live-dot"></span><span id="conn-label">Parcel Dash via Exe 6</span></div>
-    </div>
-  </aside>
-
-  <div class="main">
-    <header class="topbar">
-      <button class="icon-btn mobile-only" id="mobile-search" aria-label="Search or run a command"><i data-lucide="search"></i></button>
-      <div class="top-title" id="top-title"></div>
-      <div class="top-right">
-        <span class="demo-tag">Prototype with sample data</span>
-        <label class="select-chip"><span class="sr-only">Game</span><i data-lucide="gamepad-2"></i><select id="game-select"></select></label>
-        <label class="select-chip"><span class="sr-only">Connected through</span><i data-lucide="plug"></i><select id="edition-select">
-          <option value="exe7">Exe 7</option><option value="exe6">Exe 6</option><option value="bridge">Bridge + custom panel</option>
-        </select></label>
-      </div>
-    </header>
-    <main id="view" class="view" tabindex="-1"></main>
+<header class="nav" id="top">
+  <div class="wrap nav-in">
+    <a class="logo" href="#top"><span class="mark" aria-hidden="true"></span>Flare Web</a>
+    <nav aria-label="Sections" class="links">
+      <a href="#features">Features</a>
+      <a href="#connect">How it connects</a>
+      <a href="#safety">Safety</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-accent btn-sm" href="demo/">Try the demo</a>
   </div>
+</header>
 
-  <nav class="tabbar" aria-label="Main (mobile)" id="tabbar"></nav>
-</div>
+<main>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="wrap hero-in">
+      <div class="hero-copy">
+        <p class="kicker"><span class="dot-live"></span>Works with Exe 7, Exe 6 or your own panel</p>
+        <h1>Moderate your Roblox game from any browser.</h1>
+        <p class="lede">Kick, ban and watch every server from your phone or PC, without joining the game. Catch exploiters as they happen, read every chat, and keep your whole staff team in one place.</p>
+        <div class="cta-row">
+          <a class="btn btn-accent btn-lg" href="demo/"><i data-lucide="play"></i>Try the live demo</a>
+          <a class="btn btn-lg" href="#features">See what it does</a>
+        </div>
+        <p class="fine">The demo runs on sample players, so click anything. Nothing connects to a real game.</p>
+      </div>
 
-<div id="modal-root"></div>
-<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+      <!-- product mockup -->
+      <div class="hero-art" aria-hidden="true">
+        <div class="win">
+          <div class="win-side">
+            <div class="ws-me"><span class="ws-av"></span><span><b>DemoAdmin</b><em>Head Admin</em></span></div>
+            <div class="ws-search"><i data-lucide="search"></i>Search<kbd>Ctrl K</kbd></div>
+            <span class="ws-row on"><i data-lucide="house"></i>Home</span>
+            <span class="ws-row"><i data-lucide="server"></i>Servers</span>
+            <span class="ws-row"><i data-lucide="map"></i>Live map</span>
+            <span class="ws-row"><i data-lucide="users"></i>People</span>
+            <span class="ws-row"><i data-lucide="shield-alert"></i>Anti-exploit<b class="ws-n">2</b></span>
+            <span class="ws-row"><i data-lucide="messages-square"></i>Live chat</span>
+            <span class="ws-row"><i data-lucide="terminal"></i>Commands</span>
+          </div>
+          <div class="win-main">
+            <div class="wm-stats">
+              <div><small>Players online</small><b id="hero-count">148</b></div>
+              <div><small>Servers</small><b>6</b></div>
+              <div><small>Open reports</small><b>3</b></div>
+            </div>
+            <div class="wm-servers" id="hero-servers"></div>
+          </div>
+        </div>
+        <div class="float-card">
+          <div class="fc-head"><span class="fc-av"></span><span><b>TurboDuck12</b><em>@TurboDuck12</em></span><i data-lucide="x"></i></div>
+          <div class="fc-tiles"><div><small>Playtime</small><b>Just joined</b></div><div><small>Account age</small><b>4y 5m</b></div></div>
+          <div class="fc-row"><i data-lucide="log-out"></i>Kick<i data-lucide="chevron-right" class="chev"></i></div>
+          <div class="fc-row bad"><i data-lucide="ban"></i>Ban<i data-lucide="chevron-right" class="chev"></i></div>
+          <div class="fc-row"><i data-lucide="eye"></i>Spectate<i data-lucide="chevron-right" class="chev"></i></div>
+        </div>
+        <div class="float-toast"><i data-lucide="shield-alert"></i><span><b>Speed exploit flagged: @NeonFox77</b><em>94 studs/s, 97% sure</em></span></div>
+      </div>
+    </div>
+  </section>
 
-<script src="lucide.min.js"></script>
-<script src="data.js"></script>
-<script src="app.js"></script>
+  <!-- Works with -->
+  <section class="strip">
+    <div class="wrap strip-in">
+      <span class="muted">Plugs into</span>
+      <span class="chip"><i data-lucide="sparkles"></i>Exe 7</span>
+      <span class="chip"><i data-lucide="hexagon"></i>Exe 6</span>
+      <span class="chip"><i data-lucide="puzzle"></i>Any custom admin panel</span>
+      <span class="chip"><i data-lucide="shield-check"></i>Roblox Ban API</span>
+      <span class="chip"><i data-lucide="bot"></i>Discord</span>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="sec" id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Everything your staff team does in game, now in a browser tab.</h2>
+        <p>Built in the same style as Exe 6, so it feels familiar the second you open it.</p>
+      </div>
+      <div class="bento">
+        <article class="card span-7">
+          <div class="card-text"><h3><i data-lucide="map"></i>Live servers and map</h3><p>See every server at once, with every player as a dot. Open a top-down map to watch where everyone is moving, live.</p></div>
+          <div class="viz viz-map"><svg viewBox="0 0 520 220" id="mini-map" role="img" aria-label="Live map with players moving">
+            <rect width="520" height="220" rx="14" fill="#15171b"/>
+            <g fill="#262930" stroke="#3a3f48" stroke-width="1.5">
+              <rect x="20" y="18" width="90" height="70" rx="8"/><rect x="128" y="22" width="70" height="60" rx="8"/><rect x="216" y="16" width="100" height="74" rx="8"/><rect x="334" y="20" width="76" height="66" rx="8"/><rect x="428" y="18" width="72" height="72" rx="8"/>
+              <rect x="20" y="118" width="80" height="80" rx="8"/><rect x="118" y="124" width="96" height="70" rx="8"/><rect x="232" y="120" width="70" height="80" rx="8"/><rect x="320" y="126" width="94" height="68" rx="8"/><rect x="432" y="120" width="68" height="78" rx="8"/>
+            </g>
+            <g id="mini-dots"></g>
+          </svg></div>
+        </article>
+        <article class="card span-5">
+          <div class="card-text"><h3><i data-lucide="shield-alert"></i>Anti-exploit</h3><p>Flags speed, fly, teleport and noclip the moment they happen, shows how sure it is, and lets you spectate, kick or ban in one click.</p></div>
+          <div class="viz det-mock">
+            <div class="det-line"><span class="av a1"></span><span><b>NeonFox77</b><em>Speed, 94 studs/s (limit 32)</em></span><span class="pill bad">97%</span></div>
+            <div class="det-line"><span class="av a2"></span><span><b>sky_pilot21</b><em>Fly, in the air 11.4s (limit 3s)</em></span><span class="pill bad">95%</span></div>
+            <div class="det-btns"><span class="mbtn"><i data-lucide="eye"></i>Spectate</span><span class="mbtn"><i data-lucide="log-out"></i>Kick</span><span class="mbtn red"><i data-lucide="ban"></i>Ban</span></div>
+          </div>
+        </article>
+        <article class="card span-5">
+          <div class="card-text"><h3><i data-lucide="terminal"></i>Every command as a button</h3><p>Kick, teleport, speed, freeze, countdowns and your own custom commands, with player pickers and sliders. Or press Ctrl K and type.</p></div>
+          <div class="viz cmd-mock">
+            <span><i data-lucide="log-out"></i>Kick</span><span><i data-lucide="ban"></i>Ban</span><span><i data-lucide="send"></i>Teleport</span>
+            <span><i data-lucide="gauge"></i>Speed</span><span><i data-lucide="snowflake"></i>Freeze</span><span><i data-lucide="hourglass"></i>Countdown</span>
+          </div>
+        </article>
+        <article class="card span-7">
+          <div class="card-text"><h3><i data-lucide="messages-square"></i>Live chat, and talk back</h3><p>Read every server's chat as it's sent, with rule-breaking words highlighted. Reply to a player or message a whole server as staff.</p></div>
+          <div class="viz chat-mock" id="chat-mock">
+            <div class="cl"><b>MiaPanda</b><span class="tag">EU West 2</span>how do i get on the roof</div>
+            <div class="cl flag"><b>NeonFox77</b><span class="tag">US East 1</span>get speed <mark>hacks</mark> at my <mark>link</mark></div>
+            <div class="cl me"><b>DemoAdmin</b><span class="tag acc">Staff</span>@NeonFox77 last warning, stop advertising</div>
+            <div class="cl"><b>NeonFox77</b><span class="tag">US East 1</span>ok sorry</div>
+            <div class="send"><span>Message US East 1...</span><i data-lucide="send"></i></div>
+          </div>
+        </article>
+        <article class="card span-4">
+          <div class="card-text"><h3><i data-lucide="ban"></i>Bans that stick</h3><p>Powered by Roblox's Ban API: bans follow the account into every server, can include alt accounts, and come with notes and evidence.</p></div>
+          <div class="viz dur-mock"><span>1 hour</span><span class="on">1 day</span><span>7 days</span><span>Permanent</span></div>
+        </article>
+        <article class="card span-4">
+          <div class="card-text"><h3><i data-lucide="chart-no-axes-combined"></i>Analytics</h3><p>Players over time, your busiest hours, who comes back, and which servers are lagging.</p></div>
+          <div class="viz bars-mock" aria-hidden="true"><i style="height:30%"></i><i style="height:34%"></i><i style="height:28%"></i><i style="height:40%"></i><i style="height:52%"></i><i style="height:66%"></i><i style="height:80%"></i><i class="pk" style="height:96%"></i><i style="height:84%"></i><i style="height:70%"></i><i style="height:56%"></i><i style="height:44%"></i></div>
+        </article>
+        <article class="card span-4">
+          <div class="card-text"><h3><i data-lucide="bot"></i>Discord alerts</h3><p>Reports, exploit flags and bans post to your staff channel, and staff can run <code>/flare</code> commands right from Discord.</p></div>
+          <div class="viz dc-mock"><div class="dc-h"><span class="mark sm"></span><b>Flare Web</b><em>APP</em></div><b>NeonFox77 banned (1 day)</b><span>Reason: Exploiting (speed)</span></div>
+        </article>
+        <article class="card span-6 card-row">
+          <div class="card-text"><h3><i data-lucide="message-circle"></i>Team Connect</h3><p>One chat for every staff member, in every server and on the web. Share a player card so the whole team can act on them.</p></div>
+        </article>
+        <article class="card span-6 card-row">
+          <div class="card-text"><h3><i data-lucide="palette"></i>Make it yours</h3><p>Pick your accent colour, set who can use each command, and build custom commands, just like in Exe 6.</p></div>
+          <div class="swatches" aria-hidden="true"><i style="background:#2f45ff"></i><i style="background:#7c4dff"></i><i style="background:#e5484d"></i><i style="background:#ff7a1a"></i><i style="background:#30a46c"></i><i style="background:#12a5c7"></i></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Two ways to connect -->
+  <section class="sec sec-alt" id="connect">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Already use Exe? It's one click. Use your own panel? That works too.</h2>
+      </div>
+      <div class="two">
+        <article class="card">
+          <div class="card-text"><span class="pill acc">Exe 7 and Exe 6</span><h3>Turn it on from Exe</h3>
+            <p>Open Exe in Studio, choose Apps, and switch on Flare Web. Web actions run as normal Exe commands, so your roles, logs and custom commands keep working.</p></div>
+          <ol class="steps"><li>Open the Exe plugin in Studio</li><li>Turn on Flare Web in Apps</li><li>Publish, then sign in on the web</li></ol>
+        </article>
+        <article class="card">
+          <div class="card-text"><span class="pill">Any game</span><h3>Add the Bridge to your own panel</h3>
+            <p>Drop one small module into your game and tell it which of your own functions handles each command. Nothing else in your game changes.</p></div>
+<pre><span class="k">local</span> Bridge = require(script.FlareBridge)
+
+Bridge.setup({
+  getRank = MyPanel.getRank,
+  commands = {
+    kick = MyPanel.kick,
+    speed = MyPanel.setSpeed,
+  },
+})</pre>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Safety -->
+  <section class="sec" id="safety">
+    <div class="wrap safety">
+      <div class="sec-head left">
+        <h2>Built so a web panel can't be turned against your game.</h2>
+        <p>Control stays with Roblox and your game, not the website.</p>
+      </div>
+      <ul class="safe-list">
+        <li><i data-lucide="key-round"></i><div><b>Sign in with Roblox</b><span>Staff log in with their Roblox account. Flare Web never sees a password.</span></div></li>
+        <li><i data-lucide="route"></i><div><b>Commands go through Roblox</b><span>Actions reach your servers through Roblox's official Open Cloud, not an open door into your game.</span></div></li>
+        <li><i data-lucide="shield-check"></i><div><b>Your game checks every command</b><span>The game confirms the staff member's rank before running anything.</span></div></li>
+        <li><i data-lucide="scroll-text"></i><div><b>Everything is logged</b><span>Every action by every staff member is saved, and staff can't edit or clear it.</span></div></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Pricing -->
+  <section class="sec sec-alt" id="pricing">
+    <div class="wrap">
+      <div class="sec-head"><h2>Pay once in Robux. Keep it.</h2><p>No subscription. Final prices will be set at launch.</p></div>
+      <div class="prices">
+        <article class="card price">
+          <h3>Flare Web</h3>
+          <p class="amt">One-time Robux</p>
+          <ul><li>Works with Exe 7, Exe 6 or your own panel</li><li>Every feature on this page</li><li>All your staff, all your servers</li></ul>
+          <a class="btn" href="demo/">Try the demo</a>
+        </article>
+        <article class="card price best">
+          <span class="pill acc">Best value</span>
+          <h3>Exe + Flare Web bundle</h3>
+          <p class="amt">One-time Robux, less than buying both</p>
+          <ul><li>The full Exe admin panel in game</li><li>Flare Web in your browser</li><li>Set up together in one click</li></ul>
+          <a class="btn btn-accent" href="demo/">Try the demo</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="sec" id="faq">
+    <div class="wrap narrow">
+      <div class="sec-head"><h2>Questions</h2></div>
+      <details><summary>Do I need Exe to use Flare Web?</summary><p>No. Flare Web plugs straight into Exe 7 and Exe 6, but the Bridge module lets you connect it to your own custom admin panel instead.</p></details>
+      <details><summary>Do I have to be in the game to moderate?</summary><p>No, that's the point. You can kick, ban, warn, message servers and watch players from any browser, including on your phone.</p></details>
+      <details><summary>Can it ban players who aren't online?</summary><p>Yes. Bans use Roblox's Ban API, so you can ban by username even if they've never joined, and the ban follows them into every server.</p></details>
+      <details><summary>How does anti-exploit work?</summary><p>Flare Web watches how players move and flags things the game doesn't allow, like walking too fast or flying. You set the limits, and you choose whether it waits for staff or kicks automatically when it's very sure.</p></details>
+      <details><summary>Is it safe to give staff access?</summary><p>Each staff member signs in with their own Roblox account and only gets the permissions their role allows. Every action is logged, and your game double-checks their rank before running anything.</p></details>
+      <details><summary>Can I try it first?</summary><p>Yes. The <a href="demo/">live demo</a> has sample servers, players, reports and exploiters, so you can click through every feature.</p></details>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="sec final">
+    <div class="wrap final-in">
+      <p class="script">ready?</p>
+      <h2>Open the panel and try it with sample players.</h2>
+      <a class="btn btn-accent btn-lg" href="demo/"><i data-lucide="play"></i>Try the live demo</a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <a class="logo" href="#top"><span class="mark" aria-hidden="true"></span>Flare Web</a>
+    <p>A concept by FatalQuackers for Flare Studio. Exe is made by Flare Studio. Roblox is a trademark of Roblox Corporation; Flare Web isn't affiliated with or endorsed by Roblox.</p>
+    <div class="foot-links"><a href="demo/">Demo</a><a href="https://github.com/FatalQuackers/flare-web-panel">GitHub</a></div>
+  </div>
+</footer>
+
+<script src="demo/lucide.min.js"></script>
+<script src="site.js"></script>
 </body>
 </html>

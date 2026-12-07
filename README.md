@@ -2,7 +2,9 @@
 
 A clickable prototype of a browser admin panel for Roblox games, styled after Exe 6, made to pitch to Flare Studios.
 
-**Live demo:** https://fatalquackers.github.io/flare-web-panel/
+**Website:** https://fatalquackers.github.io/flare-web-panel/
+
+**Live demo:** https://fatalquackers.github.io/flare-web-panel/demo/
 
 It shows two ways a game could connect:
 
@@ -36,6 +38,9 @@ Switch between them with the plug menu at the top of the demo.
 Everything runs on sample data in the browser. Nothing is connected to Roblox. Settings are saved in your browser.
 
 ## Files
+
+Website (repo root): `index.html`, `site.css`, `site.js`. The demo app is in `demo/`:
+
 
 - `index.html`: page structure
 - `styles.css`: Exe 6 style look and layout, including mobile
