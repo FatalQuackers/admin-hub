@@ -16,7 +16,7 @@ local Announce = require(script.Parent.Announce)
 
 local Web = {}
 
-local VERSION = "1.1.0"
+local VERSION = "1.2.0"
 -- Studio test servers have no JobId, so give them a made-up one for this session
 local JOB_ID = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
 local EVERY = 5 -- seconds between check-ins

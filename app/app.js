@@ -477,7 +477,7 @@
   views.chat = () => {
     const canSay = can("Trial Moderator");
     const sharingOff = G.servers.length && G.servers.every((sv) => sv.info && sv.info.chat === false);
-    const oldVersion = G.servers.some((sv) => !sv.version || sv.version < "1.1.0");
+    const oldVersion = G.servers.some((sv) => !sv.version || sv.version < "1.2.0");
     view.innerHTML = `${head("Chat", "Filtered chat from every server, kept for 7 days. Staff messages you send show up in the game's chat window.")}
       ${sharingOff ? `<div class="warn-note" style="margin-bottom:12px">${ic("message-square-off")}<span><b>Chat sharing is off in this game.</b> In Studio, open the Admin Hub plugin, go to Game, turn on "Share chat with the web panel", click Save and publish.</span></div>` : ""}
       ${oldVersion ? `<div class="warn-note" style="margin-bottom:12px">${ic("download")}<span><b>Some servers run an old Admin Hub.</b> Open the Admin Hub plugin in Studio, click Update, then publish so chat works everywhere.</span></div>` : ""}

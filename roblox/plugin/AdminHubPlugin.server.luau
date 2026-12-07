@@ -13,7 +13,7 @@ local Selection = game:GetService("Selection")
 local ServerScriptService = game:GetService("ServerScriptService")
 local TweenService = game:GetService("TweenService")
 
-local VERSION = "1.1.0"
+local VERSION = "1.2.0"
 local WEBSITE = "fatalquackers.github.io/admin-hub"
 
 -- the module's scripts, filled in by the build step
