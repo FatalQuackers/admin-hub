@@ -13,7 +13,7 @@ local Selection = game:GetService("Selection")
 local ServerScriptService = game:GetService("ServerScriptService")
 local TweenService = game:GetService("TweenService")
 
-local VERSION = "1.3.1"
+local VERSION = "1.3.2"
 local WEBSITE = "fatalquackers.github.io/admin-hub"
 
 -- the module's scripts, filled in by the build step
@@ -930,18 +930,41 @@ add({ name = "shutdown", rank = "Head Admin", params = { "text" }, help = "Close
 		return true, "Server shut down"
 	end })
 
-add({ name = "cmds", aliases = { "commands", "help" }, rank = "Trial Moderator", params = {}, help = "List commands you can use",
+add({ name = "cmds", aliases = { "commands", "help" }, rank = "Trial Moderator", params = { "text" }, help = "List your commands. Add a word to search, like cmds weather",
 	run = function(ctx)
+		local q = string.lower(ctx.text or "")
+		local function hit(...)
+			if q == "" then return true end
+			local hay = string.lower(table.concat({ ... }, " "))
+			for word in string.gmatch(q, "%S+") do
+				if not string.find(hay, word, 1, true) then return false end
+			end
+			return true
+		end
 		local seen, out = {}, {}
 		for _, def in list do
-			if not seen[def] and Core.power(ctx.by.role) >= Core.power(def.rank) then
+			if not seen[def] and Core.power(ctx.by.role) >= Core.power(def.rank) and (q == "" or def.name ~= "cmds") and hit(def.name, def.help or "") then
 				seen[def] = true
 				table.insert(out, Core.Settings.Prefix .. def.name)
 			end
 		end
 		table.sort(out)
+		-- the game's own admin commands synced to the website
+		local game_ = {}
+		local okB, Bridge = pcall(require, script.Parent.Bridge)
+		if okB then
+			for _, c in Bridge.describe() do
+				if Core.power(ctx.by.role) >= Core.power(c.rank) and hit(c.label, c.name, c.help or "", c.system or "") then
+					table.insert(game_, c.label)
+				end
+			end
+		end
+		local body = #out > 0 and table.concat(out, "  ") or "None match."
+		if #game_ > 0 then
+			body ..= "\n\nOn the website (Commands page): " .. table.concat(game_, ", ")
+		end
 		if ctx.byPlayer then
-			Core.send(ctx.byPlayer, "notify", { title = "Your commands", body = table.concat(out, "  ") })
+			Core.send(ctx.byPlayer, "notify", { title = q == "" and "Your commands" or "Matching commands", body = body })
 		end
 		return true, nil
 	end })
@@ -1264,7 +1287,7 @@ local Bridge = require(script.Parent.Bridge)
 
 local Web = {}
 
-local VERSION = "1.3.1"
+local VERSION = "1.3.2"
 -- Studio test servers have no JobId, so give them a made-up one for this session
 local JOB_ID = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
 local EVERY = 5 -- seconds between check-ins
