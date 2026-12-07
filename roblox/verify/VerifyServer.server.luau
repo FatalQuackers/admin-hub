@@ -62,3 +62,11 @@ Players.PlayerAdded:Connect(function(player)
 end)
 
 Players.PlayerRemoving:Connect(function(player) tries[player.UserId] = nil end)
+
+-- first run only: tell Admin Hub this game's key (it stores just a hash, and refuses once a key is set)
+if VERIFY_KEY and VERIFY_KEY ~= "" then
+	task.spawn(pcall, HttpService.RequestAsync, HttpService, {
+		Url = string.gsub(API, "/auth/game$", "/auth/verify-setup"), Method = "POST",
+		Headers = { ["Content-Type"] = "application/json", ["x-verify-key"] = VERIFY_KEY :: string }, Body = "{}",
+	})
+end
