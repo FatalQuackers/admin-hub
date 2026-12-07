@@ -663,3 +663,27 @@ code { background: var(--tile-2); border-radius: 6px; padding: 2px 6px; font-siz
   .fmsg .acts { display: none; }
   .fmsg.bad .acts { display: flex; }
 }
+
+/* Live chat: talk in a server */
+.chat-tile { display: flex; flex-direction: column; }
+.chat-tile .feed { max-height: calc(100vh - 400px); min-height: 300px; }
+.send-bar { display: grid; gap: 8px; padding: 10px 8px 6px; border-top: 1px solid var(--line); }
+.send-opts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.send-row { display: flex; gap: 8px; }
+.send-row .input { border-radius: 99px; padding: 11px 16px; border-color: var(--accent-line); box-shadow: 0 0 20px var(--accent-soft); }
+.fmsg.mine { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.fmsg.mine .acts { opacity: 1; }
+.sys-av { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
+.sys-av svg.lucide { width: 16px; height: 16px; }
+@media (max-width: 900px) { .chat-tile .feed { max-height: calc(100dvh - 460px); min-height: 260px; } }
+@media (max-width: 560px) { .fmsg.mine .acts { display: flex; } }
+@media (max-width: 560px) {
+  .fmsg .acts { display: flex; }
+  .fmsg:not(.bad) .acts [data-run] { display: none; }
+  .fmsg .acts .btn-sm { padding: 5px 8px; }
+}
+@media (max-width: 560px) {
+  .fmsg { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .fmsg .acts { grid-column: auto; gap: 2px; }
+  .fmsg .acts .icon-btn { width: 32px; height: 32px; }
+}

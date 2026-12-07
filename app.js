@@ -610,7 +610,7 @@
       </section>
       <section class="tile span-5">
         <div class="tile-head"><h3>${ic("messages-square")}Live chat</h3><a class="btn btn-sm btn-ghost" href="#chat">Open</a></div>
-        <div class="chatlog">${F.feed.filter((m) => m.game === S.game).slice(-5).reverse().map((m) => `<div><time>${timeStr(m.t)}</time><span><b>${esc(P(m.player).display)}</b> ${esc(m.text)}</span></div>`).join("")}</div>
+        <div class="chatlog">${F.feed.filter((m) => m.game === S.game).slice(-5).reverse().map((m) => `<div><time>${timeStr(m.t)}</time><span><b>${esc(nameOf(m))}</b> ${esc(m.text)}</span></div>`).join("")}</div>
       </section>
     </div>`;
   };
@@ -1190,27 +1190,77 @@ Bridge.setup({
   }
   D.games.forEach((g) => { for (let i = 40; i > 0; i--) addChat(g.id, i * 9); });
   const chatState = { q: "", server: "all", flagged: false, paused: false };
+  const sendState = { to: null, as: "staff" };
+  const playerReplies = ["ok sorry", "thanks!", "hi admin 👋", "wait are you a real mod?", "got it", "can i have admin lol", "ok i'll stop", "sure thing", "how do i report someone?", "yay"];
+  const nameOf = (m) => (m.staff ? (m.as === "system" ? "Server" : ME.name) : P(m.player).display);
   views.chat = () => {
-    view.innerHTML = `${viewHead("Live chat", `Every message from every server in ${esc(game().name)}, as it's sent. Rule-breaking words are highlighted.`)}
+    if (!sendState.to || (sendState.to !== "all" && !serverById(sendState.to))) sendState.to = chatState.server !== "all" ? chatState.server : "all";
+    view.innerHTML = `${viewHead("Live chat", `Every message from every server in ${esc(game().name)}, as it's sent. Rule-breaking words are highlighted. Type below to talk in a server.`)}
       <div class="toolbar"><div class="search">${ic("search")}<input type="search" id="chq" placeholder="Search messages or players" value="${esc(chatState.q)}" autocomplete="off" aria-label="Search chat"></div>
-        <label class="select-chip">${ic("server")}<span class="sr-only">Server</span><select id="chs"><option value="all">All servers</option>${servers().map((s) => `<option value="${s.id}" ${chatState.server === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+        <label class="select-chip">${ic("server")}<span class="sr-only">Show server</span><select id="chs"><option value="all">All servers</option>${servers().map((s) => `<option value="${s.id}" ${chatState.server === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
         <button class="chip-btn" id="chf" aria-pressed="${chatState.flagged}">${ic("flag")} Flagged only</button>
         <button class="btn btn-sm" id="chp">${ic(chatState.paused ? "play" : "pause")}${chatState.paused ? "Resume" : "Pause"}</button></div>
-      <section class="tile" style="padding:6px"><div class="feed" id="feed" aria-live="off"></div></section>`;
+      <section class="tile chat-tile" style="padding:6px"><div class="feed" id="feed" aria-live="off"></div>
+        <form class="send-bar" id="sendf">
+          <div class="send-opts">
+            <label class="select-chip">${ic("send")}<span class="sr-only">Send to</span><select id="sendto"><option value="all" ${sendState.to === "all" ? "selected" : ""}>All servers</option>${servers().map((s) => `<option value="${s.id}" ${sendState.to === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+            <div class="seg" role="group" aria-label="Send as"><button type="button" data-as="staff" aria-pressed="${sendState.as === "staff"}">As ${esc(ME.name)}</button><button type="button" data-as="system" aria-pressed="${sendState.as === "system"}">As Server</button></div>
+          </div>
+          <div class="send-row"><input class="input" id="sendt" maxlength="200" placeholder="Message ${sendState.to === "all" ? "every server" : esc(serverById(sendState.to)?.name || "")}..." autocomplete="off" aria-label="Message"><button class="btn btn-accent" type="submit" aria-label="Send">${ic("send")}<span class="hide-sm">Send</span></button></div>
+        </form></section>`;
     drawFeed();
     $("#chq").oninput = (e) => { chatState.q = e.target.value; drawFeed(); };
-    $("#chs").onchange = (e) => { chatState.server = e.target.value; drawFeed(); };
+    $("#chs").onchange = (e) => { chatState.server = e.target.value; if (e.target.value !== "all") { sendState.to = e.target.value; $("#sendto").value = e.target.value; updPh(); } drawFeed(); };
     $("#chf").onclick = (e) => { chatState.flagged = !chatState.flagged; e.currentTarget.setAttribute("aria-pressed", chatState.flagged); drawFeed(); };
     $("#chp").onclick = () => { chatState.paused = !chatState.paused; render(); };
+    const updPh = () => { $("#sendt").placeholder = `Message ${sendState.to === "all" ? "every server" : serverById(sendState.to)?.name}...`; };
+    $("#sendto").onchange = (e) => { sendState.to = e.target.value; updPh(); };
+    $$("[data-as]").forEach((b) => (b.onclick = () => { sendState.as = b.dataset.as; $$("[data-as]").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
+    $("#sendf").onsubmit = (e) => {
+      e.preventDefault();
+      const input = $("#sendt"), text = input.value.trim();
+      if (!text) return input.focus();
+      const targets = sendState.to === "all" ? servers() : [serverById(sendState.to)];
+      const m = { id: F.mid++, t: now(), game: S.game, server: sendState.to, staff: true, as: sendState.as, text };
+      F.feed.push(m);
+      input.value = "";
+      log(sendState.as === "system" ? "Server message" : "Chat", "", text, sendState.to === "all" ? "all servers" : targets[0].name);
+      drawFeed(true);
+      input.focus();
+      // someone in that server answers back now and then
+      const mention = (text.match(/@([A-Za-z0-9_]+)/) || [])[1];
+      const pool = targets.flatMap((s) => s.players.map(P));
+      const who = (mention && pool.find((p) => p.user.toLowerCase() === mention.toLowerCase())) || (D.rand() < 0.6 && D.pick(pool));
+      if (who) setTimeout(() => {
+        if (!who.server) return;
+        const r = { id: F.mid++, t: now(), game: who.game, server: who.server, player: who.id, text: mention ? D.pick(["ok sorry", "ok i'll stop", "got it", "sorry!"]) : D.pick(playerReplies) };
+        F.feed.push(r); who.chat.push({ t: r.t, text: r.text });
+        if (current() === "chat" && !chatState.paused) drawFeed(true);
+      }, 1400 + D.rand() * 1800);
+    };
   };
   let feedSeen = 0;
   function drawFeed(fresh) {
     const box = $("#feed"); if (!box) return;
     const q = chatState.q.toLowerCase();
-    const list = F.feed.filter((m) => m.game === S.game && (chatState.server === "all" || m.server === chatState.server) && (!chatState.flagged || isBad(m.text)) && (!q || m.text.toLowerCase().includes(q) || P(m.player).user.toLowerCase().includes(q))).slice(-80).reverse();
-    box.innerHTML = list.map((m) => { const p = P(m.player), bad = isBad(m.text); return `<div class="fmsg ${bad ? "bad" : ""} ${fresh && m.id > feedSeen ? "msg-new" : ""}"><time>${timeStr(m.t)}</time>${av(p.look)}<div class="txt"><b data-player="${p.id}">${esc(p.display)}</b><span class="pill">${esc(serverById(m.server)?.name || "Left")}</span> ${esc(m.text).replace(BAD, (w) => `<mark>${w}</mark>`)}</div><div class="acts">${p.server ? `<button class="btn btn-sm" data-run="warn" data-pl="${p.id}">Warn</button><button class="btn btn-sm" data-run="mute" data-pl="${p.id}">Mute</button>` : ""}<button class="icon-btn" data-delmsg="${m.id}" aria-label="Delete message">${ic("trash-2")}</button></div></div>`; }).join("") || empty("message-square-off", "No messages match", "Clear a filter to see more.");
+    const list = F.feed.filter((m) => m.game === S.game && (chatState.server === "all" || m.server === chatState.server || m.server === "all") && (!chatState.flagged || isBad(m.text)) && (!q || m.text.toLowerCase().includes(q) || nameOf(m).toLowerCase().includes(q) || (!m.staff && P(m.player).user.toLowerCase().includes(q)))).slice(-80).reverse();
+    box.innerHTML = list.map((m) => {
+      const where = m.server === "all" ? "All servers" : serverById(m.server)?.name || "Left";
+      const cls = `${fresh && m.id > feedSeen ? "msg-new" : ""}`;
+      if (m.staff) {
+        const sys = m.as === "system";
+        return `<div class="fmsg mine ${sys ? "sys" : ""} ${cls}"><time>${timeStr(m.t)}</time>${sys ? `<span class="av sys-av">${ic("megaphone")}</span>` : av(ME.look)}<div class="txt"><b>${sys ? "[Server]" : esc(ME.name)}</b><span class="pill pill-accent">${sys ? "System" : "Staff"}</span><span class="pill">${esc(where)}</span> ${esc(m.text)}</div><div class="acts"><button class="icon-btn" data-delmsg="${m.id}" aria-label="Delete message">${ic("trash-2")}</button></div></div>`;
+      }
+      const p = P(m.player), bad = isBad(m.text);
+      return `<div class="fmsg ${bad ? "bad" : ""} ${cls}"><time>${timeStr(m.t)}</time>${av(p.look)}<div class="txt"><b data-player="${p.id}">${esc(p.display)}</b><span class="pill">${esc(where)}</span> ${esc(m.text).replace(BAD, (w) => `<mark>${w}</mark>`)}</div><div class="acts">${p.server ? `<button class="btn btn-sm" data-reply="${m.id}">${ic("reply")}<span class="hide-sm">Reply</span></button><button class="btn btn-sm" data-run="warn" data-pl="${p.id}">Warn</button><button class="btn btn-sm" data-run="mute" data-pl="${p.id}">Mute</button>` : ""}<button class="icon-btn" data-delmsg="${m.id}" aria-label="Delete message">${ic("trash-2")}</button></div></div>`;
+    }).join("") || empty("message-square-off", "No messages match", "Clear a filter to see more.");
     feedSeen = Math.max(feedSeen, ...F.feed.map((m) => m.id));
-    $$("[data-delmsg]", box).forEach((b) => (b.onclick = () => { const m = F.feed.find((x) => x.id === +b.dataset.delmsg); F.feed = F.feed.filter((x) => x !== m); log("Delete message", P(m.player).user, m.text, serverById(m.server)?.name); toast("Message deleted", "Removed from chat for everyone in the server.", "trash-2"); drawFeed(); }));
+    $$("[data-delmsg]", box).forEach((b) => (b.onclick = () => { const m = F.feed.find((x) => x.id === +b.dataset.delmsg); F.feed = F.feed.filter((x) => x !== m); log("Delete message", m.staff ? "" : P(m.player).user, m.text, m.server === "all" ? "all servers" : serverById(m.server)?.name); toast("Message deleted", "Removed from chat for everyone in the server.", "trash-2"); drawFeed(); }));
+    $$("[data-reply]", box).forEach((b) => (b.onclick = () => {
+      const m = F.feed.find((x) => x.id === +b.dataset.reply), p = P(m.player);
+      sendState.to = p.server; const sel = $("#sendto"); if (sel) sel.value = p.server;
+      const input = $("#sendt"); input.value = `@${p.user} `; input.placeholder = `Message ${serverById(p.server).name}...`; input.focus();
+    }));
     paint();
   }
 
