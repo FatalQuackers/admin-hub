@@ -15,12 +15,17 @@ local Core = {}
 
 Core.Settings = Settings
 
--- Users must pair each user ID with a role, like [12345678] = "Admin". A plain list of IDs gives no one a role.
-for k, v in Settings.Users or {} do
-	if typeof(v) == "number" then
-		warn(string.format('[Admin Hub] Settings.Users has %d with no role. Write it as [%d] = "Admin" (or "Owner", "Moderator"...). It is ignored until then.', v, v))
-		Settings.Users[k] = nil
+-- Users pairs user IDs with roles, like [12345678] = "Admin".
+-- A plain list of IDs, like { 12345678, 87654321 }, means those people are co-owners (Owner).
+do
+	local list = Settings.Users or {}
+	local ids = {}
+	for i = 1, #list do
+		if typeof(list[i]) == "number" then table.insert(ids, list[i]) end
 	end
+	for i = #list, 1, -1 do list[i] = nil end
+	for _, id in ids do list[id] = list[id] or "Owner" end
+	Settings.Users = list
 end
 Core.Roles = { "Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner" } -- index = power
 Core.Locked = false

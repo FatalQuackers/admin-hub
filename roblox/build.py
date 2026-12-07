@@ -65,6 +65,12 @@ def main():
     marker = "{} --[[SOURCES]]"
     assert marker in plugin_src
     plugin_src = plugin_src.replace(marker, table)
+    # ready-made connections for admin systems, used by the plugin's Connect tab
+    integ = os.path.join(HERE, "integrations")
+    extras = {"fatalAdmin": read(os.path.join(integ, "fatalAdmin.luau")), "template": read(os.path.join(integ, "template.server.luau"))}
+    extras_table = "{\n" + "".join(f"\t{name} = {long_string(src)},\n" for name, src in extras.items()) + "}"
+    assert "{} --[[EXTRAS]]" in plugin_src
+    plugin_src = plugin_src.replace("{} --[[EXTRAS]]", extras_table)
     with open(os.path.join(DIST, "AdminHubPlugin.rbxmx"), "w", encoding="utf-8") as f:
         f.write(doc(item("Script", "AdminHubPlugin", plugin_src)))
     with open(os.path.join(DIST, "AdminHubPlugin.luau"), "w", encoding="utf-8") as f:

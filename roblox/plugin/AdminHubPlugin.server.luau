@@ -13,11 +13,13 @@ local Selection = game:GetService("Selection")
 local ServerScriptService = game:GetService("ServerScriptService")
 local TweenService = game:GetService("TweenService")
 
-local VERSION = "1.3.0"
+local VERSION = "1.3.1"
 local WEBSITE = "fatalquackers.github.io/admin-hub"
 
 -- the module's scripts, filled in by the build step
 local SOURCES = {} --[[SOURCES]]
+-- ready-made connections for admin systems, filled in by the build step
+local EXTRAS = {} --[[EXTRAS]]
 local ORDER = { "Main", "Settings", "Core", "Commands", "Announce", "Bridge", "AntiExploit", "Web", "AdminHubClient" }
 local CLASSES = { Main = "Script", AdminHubClient = "LocalScript" }
 local ROLES = { "Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner" } -- Owner = co-owner
@@ -107,6 +109,12 @@ local function loadSettings()
 		for k, v in t do
 			if type(v) == "table" and type(out[k]) == "table" and k ~= "Users" then
 				for k2, v2 in v do out[k][k2] = v2 end
+			elseif k == "Users" and type(v) == "table" then
+				-- a plain list of IDs means co-owners
+				out.Users = {}
+				for id, role in v do
+					if type(role) == "number" then out.Users[role] = "Owner" else out.Users[id] = role end
+				end
 			else
 				out[k] = v
 			end
@@ -640,6 +648,100 @@ page("Announcements", function(p)
 		if v == "" then v = "name,text,userId" end
 		if v ~= S.AnnounceArgs then S.AnnounceArgs = v markDirty() end
 	end)
+end)
+
+-- Connect: link the game's own admin system so its commands show on the website
+local function scanAdminSystems()
+	local hub = installed()
+	local found = { others = {}, using = {} }
+	local fa = ServerScriptService:FindFirstChild("fatalAdmin")
+	if fa and fa:IsA("Script") then
+		found.fatalAdmin = { script = fa, connected = string.find(fa.Source, "-- Admin Hub sync", 1, true) ~= nil }
+	end
+	found.exe = ReplicatedStorage:FindFirstChild("EXE6_STORAGE") ~= nil
+	found.template = ServerScriptService:FindFirstChild("AdminHubBridge")
+	for _, d in ServerScriptService:GetDescendants() do
+		if d:IsA("LuaSourceContainer") and not (hub and d:IsDescendantOf(hub)) then
+			local ok, src = pcall(function() return d.Source end)
+			if ok and string.find(src, "Bridge.addCommand", 1, true) and d ~= fa then
+				table.insert(found.using, d)
+			elseif d:IsA("Script") and d ~= fa then
+				local n = string.lower(d.Name)
+				if (string.find(n, "admin") or string.find(n, "command")) and #found.others < 8 then table.insert(found.others, d) end
+			end
+		end
+	end
+	return found
+end
+
+page("Connect", function(p)
+	local f = scanAdminSystems()
+	local c = card(p)
+	label(c, "Your admin systems", 16, true)
+	label(c, "Connected admin systems show their commands on the website's Commands page, and what your staff do in them shows in Admin Hub's activity.", 13, false, "muted")
+	local any = false
+	if f.fatalAdmin then
+		any = true
+		local r = row(c, 34)
+		label(r, f.fatalAdmin.connected and '<b>fatalAdmin</b>  <font color="#12B886">connected</font>' or "<b>fatalAdmin</b>  found", 14).Size = UDim2.new(1, -180, 0, 0)
+		if not f.fatalAdmin.connected then
+			local b = button(r, "Connect fatalAdmin", "primary", 170)
+			b.MouseButton1Click:Connect(function()
+				local ok, err = pcall(function()
+					record("Connect fatalAdmin to Admin Hub", function()
+						f.fatalAdmin.script.Source = f.fatalAdmin.script.Source .. "\n" .. EXTRAS.fatalAdmin
+					end)
+				end)
+				say(ok and "fatalAdmin connected. Press Play or publish and its commands appear on the website." or ("Couldn't connect: " .. tostring(err)), ok and "good" or "warn")
+				render()
+			end)
+		end
+	end
+	if f.exe then
+		any = true
+		label(c, "<b>Exe 6</b>  found. Announcements open in Exe 6's own window (see the Announcements tab).", 14)
+	end
+	for _, s in f.using do
+		any = true
+		local r = row(c, 30)
+		label(r, "<b>" .. s.Name .. "</b>  " .. '<font color="#12B886">uses the bridge</font>', 14).Size = UDim2.new(1, -100, 0, 0)
+		local o = button(r, "Open", nil, 90)
+		o.MouseButton1Click:Connect(function() plugin:OpenScript(s) end)
+	end
+	if #f.others > 0 then
+		label(c, "These look like admin scripts that aren't connected yet:", 13, false, "muted")
+		for _, s in f.others do
+			any = true
+			local r = row(c, 30)
+			label(r, (s:GetFullName():gsub("^ServerScriptService%.", "")), 14).Size = UDim2.new(1, -100, 0, 0)
+			local o = button(r, "Open", nil, 90)
+			o.MouseButton1Click:Connect(function() plugin:OpenScript(s) end)
+		end
+	end
+	if not any then label(c, "No admin system found in ServerScriptService. Admin Hub's own commands work on their own.", 14) end
+
+	local t = card(p)
+	label(t, "Connect any other admin system", 16, true)
+	label(t, "Add a bridge script with two worked examples, then fill in what your admin system already does. Each command you add becomes a button on the website, with the right fields.", 13, false, "muted")
+	local b = button(t, f.template and "Open the bridge script" or "Add a bridge script", "primary")
+	b.MouseButton1Click:Connect(function()
+		local s = ServerScriptService:FindFirstChild("AdminHubBridge")
+		if not s then
+			local ok, err = pcall(function()
+				record("Add Admin Hub bridge script", function()
+					s = Instance.new("Script")
+					s.Name = "AdminHubBridge"
+					s.Source = EXTRAS.template
+					s.Parent = ServerScriptService
+				end)
+			end)
+			if not ok then return say("Couldn't add it: " .. tostring(err), "warn") end
+			say("Added ServerScriptService.AdminHubBridge. Fill in the examples, then press Play.", "good")
+		end
+		plugin:OpenScript(s)
+		render()
+	end)
+	label(t, "Guide and API docs: <b>" .. WEBSITE .. "/docs</b>", 13, false, "muted")
 end)
 
 -- Help

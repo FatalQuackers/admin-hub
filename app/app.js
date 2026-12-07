@@ -413,13 +413,29 @@
   views.commands = () => {
     const gc = G.gameCommands || [];
     const systems = [...new Set(gc.map((c) => c.system))];
-    view.innerHTML = `${head("Commands", "Every command as a button. Your game runs it and checks your role again before it does.")}
+    const total = gc.length + CMDS.length;
+    view.innerHTML = `${head("Commands", `All ${total} commands in one place, from Admin Hub and your game's own admin system. Your game checks your role again before it runs anything.`)}
+      <div class="toolbar"><label class="search">${ic("search")}<input type="search" id="cq" placeholder="Search ${total} commands, for example money, weather or ban" autocomplete="off" aria-label="Search commands"></label></div>
+      <p class="muted" id="cnone" hidden>No commands match. Try another word.</p>
       ${systems.map((sys) => `<div class="tile-head" style="margin:4px 0 10px"><h3>${ic("puzzle")}${esc(sys)}</h3><span class="sub muted">From your game's own admin system</span></div>
         <div class="cmd-grid" style="margin-bottom:22px">${gc.filter((c) => c.system === sys).map((c) => { const ok = can(c.rank); return `<div class="cmd-wrap"><button class="cmd ${ok ? "" : "locked"}" data-gcmd="${esc(c.name)}" title="${esc(c.help || "")}"><span class="qi">${ic(c.params.some((p) => p.kind === "players") ? "user-cog" : "zap")}</span><span style="min-width:0"><b>${esc(c.label)}</b><span class="sub">${ok ? c.rank + "+" : "Needs " + c.rank}</span></span></button></div>`; }).join("")}</div>`).join("")}
       ${systems.length ? `<div class="tile-head" style="margin:4px 0 10px"><h3>${ic("shield")}Admin Hub</h3></div>` : ""}
       <div class="cmd-grid">${CMDS.map((c) => { const ok = can(c.rank); return `<div class="cmd-wrap"><button class="cmd ${ok ? "" : "locked"}" data-cmd="${c.id}"><span class="qi">${ic(c.icon)}</span><span style="min-width:0"><b>${c.name}</b><span class="sub">${ok ? c.rank + "+" : "Needs " + c.rank}</span></span></button></div>`; }).join("")}</div>`;
     $$("[data-cmd]").forEach((b) => (b.onclick = () => runner(b.dataset.cmd, {})));
     $$("[data-gcmd]").forEach((b) => (b.onclick = () => gameRunner(b.dataset.gcmd)));
+    // search: matches the name, the help text and the system
+    const info = new Map([...gc.map((c) => [`g:${c.name}`, `${c.label} ${c.name} ${c.help} ${c.system}`]), ...CMDS.map((c) => [`a:${c.id}`, `${c.name} ${c.id} admin hub`])]);
+    $("#cq").oninput = (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      let shown = 0;
+      $$(".cmd-wrap", view).forEach((w) => {
+        const b = $(".cmd", w); const k = b.dataset.gcmd ? `g:${b.dataset.gcmd}` : `a:${b.dataset.cmd}`;
+        const hit = !q || q.split(/\s+/).every((word) => (info.get(k) || "").toLowerCase().includes(word));
+        w.hidden = !hit; if (hit) shown++;
+      });
+      $$(".cmd-grid", view).forEach((g) => { const any = [...g.children].some((w) => !w.hidden); g.hidden = !any; const h = g.previousElementSibling; if (h && h.classList.contains("tile-head")) h.hidden = !any; });
+      $("#cnone").hidden = shown > 0;
+    };
   };
 
   // a command from the game's own admin system: the form is built from the fields the game described
