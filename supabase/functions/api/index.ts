@@ -83,12 +83,12 @@ async function trueOwner(universeId: number): Promise<number | null> {
   return id;
 }
 
-// staff roles from the game's own setup; never Owner (the owner is checked with Roblox, above)
+// staff roles from the game's own setup, including co-owners the game lists as Owner
 function roleFromGame(cfg: GameStaff | null, userId: number, groups: Record<number, number> | null): string | null {
   if (!cfg) return null;
   let best: string | null = cfg.users?.find((u) => u.userId === userId)?.role ?? null;
   const rank = cfg.groupId && groups ? groups[cfg.groupId] : 0;
-  if (rank) for (const [r, min] of Object.entries(cfg.groupRanks ?? {})) if (r !== "Owner" && rank >= min && power(r) > power(best)) best = r;
+  if (rank) for (const [r, min] of Object.entries(cfg.groupRanks ?? {})) if (rank >= min && power(r) > power(best)) best = r;
   return best;
 }
 const higher = (a: string | null, b: string | null) => (power(b) > power(a) ? b : a);

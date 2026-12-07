@@ -376,7 +376,7 @@ Core.WebStaff = {} :: { [number]: string }
 function Core.setWebStaff(list: { any })
 	local fresh = {}
 	for _, s in list do
-		if typeof(s) == "table" and typeof(s.userId) == "number" and Core.power(s.role) > 0 and s.role ~= "Owner" then
+		if typeof(s) == "table" and typeof(s.userId) == "number" and Core.power(s.role) > 0 and s.role ~= "Owner" then -- website staff can't be Owner
 			fresh[s.userId] = s.role
 		end
 	end
@@ -1824,7 +1824,7 @@ end)
 }
 local ORDER = { "Main", "Settings", "Core", "Commands", "Announce", "AntiExploit", "Web", "AdminHubClient" }
 local CLASSES = { Main = "Script", AdminHubClient = "LocalScript" }
-local ROLES = { "Trial Moderator", "Moderator", "Admin", "Head Admin" }
+local ROLES = { "Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner" } -- Owner = co-owner
 
 local DEFAULTS = {
 	GameKey = "",
@@ -2325,7 +2325,7 @@ page("Staff", function(p)
 
 	local u = card(p)
 	label(u, "People", 16, true)
-	label(u, "Give a role to one person. Staff you add on the website get their role in game too. The game's owner is always Owner.", 13, false, "muted")
+	label(u, "Give a role to one person. Pick Owner for co-owners you share the game with. Everyone here can sign in to the website with the same role.", 13, false, "muted")
 	local addRow = row(u, 34)
 	local nameBox = input(addRow, "Username or user ID", "", 190)
 	local roleIndex = 2

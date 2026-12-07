@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
   if (sc && typeof sc === "object") {
     const roles = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
     const users = (Array.isArray(sc.users) ? sc.users : []).slice(0, 200)
-      .filter((u: any) => num(u?.userId) && roles.includes(u?.role) && u.role !== "Owner")
+      .filter((u: any) => num(u?.userId) && roles.includes(u?.role))
       .map((u: any) => ({ userId: u.userId, role: u.role }));
     const ranks: Record<string, number> = {};
     for (const r of roles) { const v = num(sc.groupRanks?.[r]); if (v !== null && v >= 0 && v <= 255) ranks[r] = v; }

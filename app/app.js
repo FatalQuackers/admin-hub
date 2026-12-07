@@ -506,7 +506,7 @@
       if (!d) { box.innerHTML = headHtml + `<p class="muted">Nothing from your game yet. Staff you add in the Admin Hub plugin's Staff tab show up here once a server running Admin Hub 1.1 or later checks in. Click Update in the plugin, Save, then publish.</p>`; paint(); return; }
       const rows = [];
       if (d.owner) rows.push(`<div class="row-item"><div class="grow"><b>${esc(d.owner.username)}</b><span class="sub">Game owner</span></div><span class="pill pill-accent">Owner</span></div>`);
-      d.users.forEach((u) => rows.push(`<button class="row-item linkish" data-profile="${u.userId}"><span class="grow"><b>${esc(u.username)}</b><span class="sub">Added by user ID in the plugin</span></span><span class="pill">${esc(u.role)}</span></button>`));
+      d.users.forEach((u) => rows.push(`<button class="row-item linkish" data-profile="${u.userId}"><span class="grow"><b>${esc(u.username)}</b><span class="sub">${u.role === "Owner" ? "Co-owner, set in Studio" : "Set in Studio"}</span></span><span class="pill">${esc(u.role)}</span></button>`));
       const ranks = Object.entries(d.groupRanks || {}).filter(([r]) => r !== "Owner").sort((a, b) => b[1] - a[1]);
       box.innerHTML = headHtml + `<p class="muted">These people can sign in here with the same role they have in game. Change them in the Admin Hub plugin in Studio, then publish.</p>`
         + (rows.length ? `<div class="list">${rows.join("")}</div>` : "")
