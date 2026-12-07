@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
   const key = req.headers.get("x-hub-key") ?? "";
   if (!/^ah_live_[A-Za-z0-9]{24,64}$/.test(key)) return json({ error: "Missing or malformed game key" }, 401);
 
-  const { data: game } = await db.from("games").select("id, universe_id").eq("key_hash", await sha256(key)).maybeSingle();
+  const { data: game } = await db.from("ah_games").select("id, universe_id").eq("key_hash", await sha256(key)).maybeSingle();
   if (!game) return json({ error: "Unknown game key" }, 401);
 
   let body: Record<string, unknown>;
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
   if (num(body.universeId) && body.universeId !== game.universe_id) return json({ error: "This key belongs to another game" }, 403);
 
   if (path.endsWith("/goodbye")) {
-    await db.from("servers").delete().eq("game_id", game.id).eq("job_id", jobId);
+    await db.from("ah_servers").delete().eq("game_id", game.id).eq("job_id", jobId);
     return json({ ok: true });
   }
   if (!path.endsWith("/heartbeat")) return json({ error: "Unknown route" }, 404);
@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
     userId: num(p?.userId), name: str(p?.name, 40), display: str(p?.display, 40), role: str(p?.role, 30) || null,
     x: num(p?.x), z: num(p?.z), speed: num(p?.speed),
   }));
-  await db.from("servers").upsert({
+  await db.from("ah_servers").upsert({
     game_id: game.id, job_id: jobId, place_id: num(body.placeId), players, max_players: num(body.maxPlayers),
     uptime: num(body.uptime), locked: body.locked === true, version: str(body.version, 20), last_seen: new Date().toISOString(),
   });
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
     staff: str(l?.staff, 40) || "Unknown", action: str(l?.action, 40) || "action", target: str(l?.target, 200), detail: str(l?.detail, 300),
     server: jobId, source: "game",
   }));
-  if (logs.length) await db.from("logs").insert(logs);
+  if (logs.length) await db.from("ah_logs").insert(logs);
 
   // 3. reports, flags and filtered chat
   const kinds = new Set(["report", "detection", "chat"]);
@@ -75,23 +75,23 @@ Deno.serve(async (req) => {
       for (const k of Object.keys(data)) if (typeof data[k] === "string") data[k] = data[k].slice(0, 300);
       return { game_id: game.id, kind, data, server: jobId, t: num(t) ? new Date(t * 1000).toISOString() : new Date().toISOString() };
     });
-  if (events.length) await db.from("events").insert(events);
+  if (events.length) await db.from("ah_events").insert(events);
 
   // 4. results of commands this server ran
   for (const r of (Array.isArray(body.results) ? body.results : []).slice(0, 50)) {
     if (!num((r as any)?.id)) continue;
-    await db.from("commands").update({
+    await db.from("ah_commands").update({
       status: (r as any).ok ? "done" : "failed", message: str((r as any).message, 300), done_at: new Date().toISOString(),
     }).eq("id", (r as any).id).eq("game_id", game.id);
   }
 
   // 5. commands waiting for this server (or for any server)
-  const { data: cmds } = await db.rpc("claim_commands", { p_game: game.id, p_job: jobId, p_limit: 20 });
+  const { data: cmds } = await db.rpc("ah_claim_commands", { p_game: game.id, p_job: jobId, p_limit: 20 });
 
   // tidy up now and then
   if (Date.now() - lastTidy > 30_000) {
     lastTidy = Date.now();
-    await db.rpc("tidy");
+    await db.rpc("ah_tidy");
   }
 
   return json({

@@ -1,17 +1,17 @@
 // Admin Hub by RUSHED: website API
 // Sign in with Roblox (official OAuth 2.0 with PKCE), connect games, read live data and send commands.
-// Secrets (set in Supabase): ROBLOX_CLIENT_ID, ROBLOX_CLIENT_SECRET, SITE_ORIGIN, SITE_URL
+// Secrets (set in Supabase): AH_ROBLOX_CLIENT_ID, AH_ROBLOX_CLIENT_SECRET, AH_SITE_ORIGIN, AH_SITE_URL
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
-const SITE_ORIGIN = Deno.env.get("SITE_ORIGIN") ?? "https://fatalquackers.github.io";
-const SITE_URL = Deno.env.get("SITE_URL") ?? "https://fatalquackers.github.io/flare-web-panel/app/";
-const CLIENT_ID = Deno.env.get("ROBLOX_CLIENT_ID") ?? "";
-const CLIENT_SECRET = Deno.env.get("ROBLOX_CLIENT_SECRET") ?? "";
+const SITE_ORIGIN = Deno.env.get("AH_SITE_ORIGIN") ?? "https://fatalquackers.github.io";
+const SITE_URL = Deno.env.get("AH_SITE_URL") ?? "https://fatalquackers.github.io/flare-web-panel/app/";
+const CLIENT_ID = Deno.env.get("AH_ROBLOX_CLIENT_ID") ?? "";
+const CLIENT_SECRET = Deno.env.get("AH_ROBLOX_CLIENT_SECRET") ?? "";
 const FUNCTIONS_URL = `${Deno.env.get("SUPABASE_URL")}/functions/v1`;
-const REDIRECT_URI = `${FUNCTIONS_URL}/api/auth/callback`;
+const REDIRECT_URI = `${FUNCTIONS_URL}/ah-api/auth/callback`;
 
 const ROLES = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
 const power = (r: string | null | undefined) => (r ? ROLES.indexOf(r) + 1 : 0);
@@ -53,23 +53,23 @@ async function robloxJson(url: string, init?: RequestInit) {
 async function currentUser(req: Request) {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
-  const { data } = await db.from("sessions").select("roblox_id, expires_at, users(username, display_name)")
+  const { data } = await db.from("ah_sessions").select("roblox_id, expires_at, ah_users(username, display_name)")
     .eq("token_hash", await sha256(token)).maybeSingle();
   if (!data || new Date(data.expires_at) < new Date()) return null;
-  const u = data.users as any;
+  const u = (data as any).ah_users;
   return { id: Number(data.roblox_id), username: u?.username as string, display: (u?.display_name ?? u?.username) as string, token };
 }
 
 async function roleIn(gameId: string, userId: number) {
-  const { data: game } = await db.from("games").select("id, owner_id, name, universe_id, key_hint").eq("id", gameId).maybeSingle();
+  const { data: game } = await db.from("ah_games").select("id, owner_id, name, universe_id, key_hint").eq("id", gameId).maybeSingle();
   if (!game) return { game: null, role: null };
   if (Number(game.owner_id) === userId) return { game, role: "Owner" };
-  const { data: s } = await db.from("staff").select("role").eq("game_id", gameId).eq("roblox_id", userId).maybeSingle();
+  const { data: s } = await db.from("ah_staff").select("role").eq("game_id", gameId).eq("roblox_id", userId).maybeSingle();
   return { game, role: (s?.role as string) ?? null };
 }
 
 async function log(gameId: string, staff: string, action: string, target = "", detail = "", server = "") {
-  await db.from("logs").insert({ game_id: gameId, staff, action, target, detail, server, source: "web" });
+  await db.from("ah_logs").insert({ game_id: gameId, staff, action, target, detail, server, source: "web" });
 }
 
 // ---------- Roblox lookups ----------
@@ -96,7 +96,7 @@ async function userByName(username: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const url = new URL(req.url);
-  const path = url.pathname.replace(/^.*\/api/, "").replace(/\/+$/, "") || "/";
+  const path = url.pathname.replace(/^.*\/ah-api/, "").replace(/\/+$/, "") || "/";
   const parts = path.split("/").filter(Boolean);
 
   try {
@@ -107,7 +107,7 @@ Deno.serve(async (req) => {
       const returnTo = ret.startsWith(SITE_ORIGIN + "/") ? ret : SITE_URL;
       const state = randomToken(24), verifier = randomToken(48);
       const challenge = b64url(await crypto.subtle.digest("SHA-256", enc.encode(verifier)));
-      await db.from("oauth_states").insert({ state, verifier, return_to: returnTo });
+      await db.from("ah_oauth_states").insert({ state, verifier, return_to: returnTo });
       const auth = new URL("https://apis.roblox.com/oauth/v1/authorize");
       auth.search = new URLSearchParams({
         client_id: CLIENT_ID, redirect_uri: REDIRECT_URI, scope: "openid profile", response_type: "code",
@@ -118,9 +118,9 @@ Deno.serve(async (req) => {
 
     if (path === "/auth/callback" && req.method === "GET") {
       const state = url.searchParams.get("state") ?? "", code = url.searchParams.get("code") ?? "";
-      const { data: st } = await db.from("oauth_states").select("*").eq("state", state).maybeSingle();
+      const { data: st } = await db.from("ah_oauth_states").select("*").eq("state", state).maybeSingle();
       if (!st) return Response.redirect(`${SITE_URL}#error=signin`, 302);
-      await db.from("oauth_states").delete().eq("state", state);
+      await db.from("ah_oauth_states").delete().eq("state", state);
       if (!code) return Response.redirect(`${st.return_to}#error=cancelled`, 302);
       const token = await robloxJson("https://apis.roblox.com/oauth/v1/token", {
         method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -131,14 +131,14 @@ Deno.serve(async (req) => {
       if (!me?.sub) return Response.redirect(`${st.return_to}#error=signin`, 302);
       const id = Number(me.sub);
       const username = me.preferred_username ?? me.nickname ?? String(id);
-      await db.from("users").upsert({ roblox_id: id, username, display_name: me.name ?? username, last_login: new Date().toISOString() });
+      await db.from("ah_users").upsert({ roblox_id: id, username, display_name: me.name ?? username, last_login: new Date().toISOString() });
       // we only needed the Roblox token to learn who you are, so we don't keep it
       fetch("https://apis.roblox.com/oauth/v1/token/revoke", {
         method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token: token.refresh_token ?? token.access_token, client_id: CLIENT_ID, client_secret: CLIENT_SECRET }),
       }).catch(() => {});
       const session = randomToken(32);
-      await db.from("sessions").insert({ token_hash: await sha256(session), roblox_id: id });
+      await db.from("ah_sessions").insert({ token_hash: await sha256(session), roblox_id: id });
       return Response.redirect(`${st.return_to}#session=${session}`, 302);
     }
 
@@ -147,16 +147,16 @@ Deno.serve(async (req) => {
     if (!user) return fail("Please sign in", 401);
 
     if (path === "/auth/logout" && req.method === "POST") {
-      await db.from("sessions").delete().eq("token_hash", await sha256(user.token));
+      await db.from("ah_sessions").delete().eq("token_hash", await sha256(user.token));
       return json({ ok: true });
     }
 
     if (path === "/me" && req.method === "GET") {
-      const { data: owned } = await db.from("games").select("id, name, universe_id, key_hint").eq("owner_id", user.id);
-      const { data: staffRows } = await db.from("staff").select("role, games(id, name, universe_id)").eq("roblox_id", user.id);
+      const { data: owned } = await db.from("ah_games").select("id, name, universe_id, key_hint").eq("owner_id", user.id);
+      const { data: staffRows } = await db.from("ah_staff").select("role, ah_games(id, name, universe_id)").eq("roblox_id", user.id);
       const games = [
         ...(owned ?? []).map((g) => ({ ...g, role: "Owner" })),
-        ...(staffRows ?? []).map((s: any) => ({ ...s.games, role: s.role })),
+        ...(staffRows ?? []).map((s: any) => ({ ...s.ah_games, role: s.role })),
       ];
       return json({ user: { id: user.id, username: user.username, display: user.display }, games });
     }
@@ -182,10 +182,10 @@ Deno.serve(async (req) => {
         ownerId = group?.owner?.userId ? Number(group.owner.userId) : null;
       }
       if (ownerId !== user.id) return fail("Only the game's owner (or the owner of its group) can connect it.", 403);
-      const { data: existing } = await db.from("games").select("id").eq("universe_id", universeId).maybeSingle();
+      const { data: existing } = await db.from("ah_games").select("id").eq("universe_id", universeId).maybeSingle();
       if (existing) return fail("This game is already connected. Open it from your games list.", 409);
       const key = newGameKey();
-      const { data: game, error } = await db.from("games").insert({
+      const { data: game, error } = await db.from("ah_games").insert({
         universe_id: universeId, name: String(info.name ?? "My game").slice(0, 80), owner_id: user.id,
         key_hash: await sha256(key), key_hint: key.slice(-4),
       }).select("id, name, universe_id, key_hint").single();
@@ -203,14 +203,14 @@ Deno.serve(async (req) => {
 
       if (sub === "" && req.method === "DELETE") {
         if (role !== "Owner") return fail("Only the owner can disconnect the game", 403);
-        await db.from("games").delete().eq("id", gid);
+        await db.from("ah_games").delete().eq("id", gid);
         return json({ ok: true });
       }
 
       if (sub === "key" && req.method === "POST") {
         if (role !== "Owner") return fail("Only the owner can make a new key", 403);
         const key = newGameKey();
-        await db.from("games").update({ key_hash: await sha256(key), key_hint: key.slice(-4) }).eq("id", gid);
+        await db.from("ah_games").update({ key_hash: await sha256(key), key_hint: key.slice(-4) }).eq("id", gid);
         await log(gid, user.username, "New game key");
         return json({ key });
       }
@@ -218,11 +218,11 @@ Deno.serve(async (req) => {
       if (sub === "live" && req.method === "GET") {
         const since = new Date(Date.now() - 30_000).toISOString();
         const [servers, reports, flags, logs, staff] = await Promise.all([
-          db.from("servers").select("job_id, place_id, players, max_players, uptime, locked, version, last_seen").eq("game_id", gid).gte("last_seen", since).order("job_id"),
-          db.from("events").select("id, data, server, t").eq("game_id", gid).eq("kind", "report").eq("resolved", false).order("t", { ascending: false }).limit(50),
-          db.from("events").select("id, data, server, t").eq("game_id", gid).eq("kind", "detection").eq("resolved", false).order("t", { ascending: false }).limit(50),
-          db.from("logs").select("t, staff, action, target, detail, server, source").eq("game_id", gid).order("t", { ascending: false }).limit(40),
-          db.from("staff").select("roblox_id, username, role").eq("game_id", gid).order("role"),
+          db.from("ah_servers").select("job_id, place_id, players, max_players, uptime, locked, version, last_seen").eq("game_id", gid).gte("last_seen", since).order("job_id"),
+          db.from("ah_events").select("id, data, server, t").eq("game_id", gid).eq("kind", "report").eq("resolved", false).order("t", { ascending: false }).limit(50),
+          db.from("ah_events").select("id, data, server, t").eq("game_id", gid).eq("kind", "detection").eq("resolved", false).order("t", { ascending: false }).limit(50),
+          db.from("ah_logs").select("t, staff, action, target, detail, server, source").eq("game_id", gid).order("t", { ascending: false }).limit(40),
+          db.from("ah_staff").select("roblox_id, username, role").eq("game_id", gid).order("role"),
         ]);
         return json({
           game: { id: gid, name: game.name, universeId: game.universe_id, keyHint: game.key_hint, ownerId: game.owner_id },
@@ -232,17 +232,17 @@ Deno.serve(async (req) => {
 
       if (sub === "chat" && req.method === "GET") {
         const after = Number(url.searchParams.get("after") ?? 0);
-        const { data } = await db.from("events").select("id, data, server, t").eq("game_id", gid).eq("kind", "chat").gt("id", after).order("id", { ascending: false }).limit(100);
+        const { data } = await db.from("ah_events").select("id, data, server, t").eq("game_id", gid).eq("kind", "chat").gt("id", after).order("id", { ascending: false }).limit(100);
         return json({ chat: (data ?? []).reverse() });
       }
 
       if (sub === "logs" && req.method === "GET") {
-        const { data } = await db.from("logs").select("t, staff, action, target, detail, server, source").eq("game_id", gid).order("t", { ascending: false }).limit(200);
+        const { data } = await db.from("ah_logs").select("t, staff, action, target, detail, server, source").eq("game_id", gid).order("t", { ascending: false }).limit(200);
         return json({ logs: data ?? [] });
       }
 
       if (sub === "events" && parts[3] && parts[4] === "resolve" && req.method === "POST") {
-        await db.from("events").update({ resolved: true, resolved_by: user.username }).eq("id", Number(parts[3])).eq("game_id", gid);
+        await db.from("ah_events").update({ resolved: true, resolved_by: user.username }).eq("id", Number(parts[3])).eq("game_id", gid);
         await log(gid, user.username, "Dismiss", "", `Event #${parts[3]}`);
         return json({ ok: true });
       }
@@ -259,7 +259,7 @@ Deno.serve(async (req) => {
         // which servers: one job id, every live server, or whichever server checks in first
         let jobs: (string | null)[] = [];
         if (body.server === "all") {
-          const { data } = await db.from("servers").select("job_id").eq("game_id", gid).gte("last_seen", new Date(Date.now() - 30_000).toISOString());
+          const { data } = await db.from("ah_servers").select("job_id").eq("game_id", gid).gte("last_seen", new Date(Date.now() - 30_000).toISOString());
           jobs = (data ?? []).map((s) => s.job_id);
           if (!jobs.length) return fail("No servers are running right now", 409);
         } else if (body.server === "any") {
@@ -268,7 +268,7 @@ Deno.serve(async (req) => {
           jobs = [body.server];
         } else return fail("Say which server");
         const rows = jobs.map((job_id) => ({ game_id: gid, job_id, name, vals, by_user: by }));
-        const { data: inserted, error } = await db.from("commands").insert(rows).select("id");
+        const { data: inserted, error } = await db.from("ah_commands").insert(rows).select("id");
         if (error) return fail("Couldn't queue the command", 500);
         return json({ ids: (inserted ?? []).map((r) => r.id) });
       }
@@ -276,14 +276,14 @@ Deno.serve(async (req) => {
       if (sub === "commands" && req.method === "GET") {
         const ids = (url.searchParams.get("ids") ?? "").split(",").map(Number).filter(Boolean).slice(0, 50);
         if (!ids.length) return json({ commands: [] });
-        const { data } = await db.from("commands").select("id, name, status, message, job_id").eq("game_id", gid).in("id", ids);
+        const { data } = await db.from("ah_commands").select("id, name, status, message, job_id").eq("game_id", gid).in("id", ids);
         return json({ commands: data ?? [] });
       }
 
       if (sub === "staff") {
         const canManage = role === "Owner" || role === "Head Admin";
         if (req.method === "GET") {
-          const { data } = await db.from("staff").select("roblox_id, username, role, added_at").eq("game_id", gid).order("added_at");
+          const { data } = await db.from("ah_staff").select("roblox_id, username, role, added_at").eq("game_id", gid).order("added_at");
           return json({ staff: data ?? [] });
         }
         if (!canManage) return fail("Only the Owner and Head Admins can change staff", 403);
@@ -295,16 +295,16 @@ Deno.serve(async (req) => {
           const u = await userByName(String(body.username ?? "").trim());
           if (!u) return fail("No Roblox user with that name", 404);
           if (u.id === Number(game.owner_id)) return fail("That's the owner");
-          await db.from("staff").upsert({ game_id: gid, roblox_id: u.id, username: u.name, role: newRole, added_by: user.id });
+          await db.from("ah_staff").upsert({ game_id: gid, roblox_id: u.id, username: u.name, role: newRole, added_by: user.id });
           await log(gid, user.username, "Set role", u.name, newRole);
           return json({ ok: true, user: u });
         }
         if (req.method === "DELETE" && parts[3]) {
           const target = Number(parts[3]);
-          const { data: s } = await db.from("staff").select("role, username").eq("game_id", gid).eq("roblox_id", target).maybeSingle();
+          const { data: s } = await db.from("ah_staff").select("role, username").eq("game_id", gid).eq("roblox_id", target).maybeSingle();
           if (!s) return json({ ok: true });
           if (role !== "Owner" && power(s.role) >= power(role)) return fail("You can't remove someone at or above your role", 403);
-          await db.from("staff").delete().eq("game_id", gid).eq("roblox_id", target);
+          await db.from("ah_staff").delete().eq("game_id", gid).eq("roblox_id", target);
           await log(gid, user.username, "Remove staff", s.username);
           return json({ ok: true });
         }
