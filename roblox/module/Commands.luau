@@ -346,7 +346,7 @@ add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text
 			return false, "Couldn't filter the message"
 		end
 		local used = Announce.send(ctx.asServer and "Server" or ctx.by.name, filtered, ctx.by.userId)
-		local names = { exe = "Exe 6", global = "Global Message", custom = "custom" }
+		local names = { exe = "Exe 6", global = "Global Message", custom = "custom", remote = "own" }
 		return true, names[used] and ("Announced with your game's " .. names[used] .. " announcements") or "Announced"
 	end })
 

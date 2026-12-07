@@ -32,6 +32,8 @@ local DEFAULTS = {
 	AntiExploit = { Enabled = true, MaxSpeed = 32, MaxAirTime = 3, MaxTeleport = 150, AutoKick = false },
 	ShareChatWithWeb = true,
 	Announcements = "auto",
+	AnnounceRemote = "",
+	AnnounceArgs = "name,text,userId",
 }
 
 -- ---------- colours (follow Studio's light/dark theme) ----------
@@ -170,6 +172,11 @@ local function settingsSource(s): string
 		"",
 		"\t-- \"auto\", \"exe\", \"global\", \"custom\" or \"adminhub\". Auto uses your game's own announcement UI if it has one.",
 		"\tAnnouncements = " .. q(s.Announcements or "auto") .. ",",
+		"",
+		"\t-- For \"remote\": your game's announcement RemoteEvent and what it expects, in order (name, text, userId, title, seconds).",
+		"\t-- Leave AnnounceRemote empty to let Admin Hub find common ones.",
+		"\tAnnounceRemote = " .. q(s.AnnounceRemote or "") .. ",",
+		"\tAnnounceArgs = " .. q(s.AnnounceArgs or "name,text,userId") .. ",",
 		"}",
 		"",
 	}, "\n")
@@ -213,6 +220,8 @@ local function install()
 	end)
 end
 
+local S -- the settings being edited (loaded below)
+
 -- which announcement systems this place has
 local function detectAnnouncements()
 	local found = {}
@@ -222,6 +231,9 @@ local function detectAnnouncements()
 	if exe and exe:FindFirstChild("Announcement", true) then found.exe = true end
 	local gm = ServerScriptService:FindFirstChild("GlobalMessageAccess", true)
 	if gm and gm:FindFirstChild("MessageModule") then found.global = true end
+	local custom = S and S.AnnounceRemote ~= "" and S.AnnounceRemote
+	local known = ReplicatedStorage:FindFirstChild("BroadcastAnnounce", true)
+	if custom or (known and known:IsA("RemoteEvent")) then found.remote = custom or known:GetFullName() end
 	found.adminhub = true
 	return found
 end
@@ -372,7 +384,7 @@ local function say(text, tone)
 end
 
 -- ---------- state ----------
-local S = loadSettings()
+S = loadSettings()
 local dirty = false
 local function markDirty()
 	dirty = true
@@ -587,6 +599,7 @@ page("Announcements", function(p)
 		{ "custom", "Your own script", "A ModuleScript called AdminHubAnnounce in ServerScriptService that returns function(title, message, seconds, byUserId)." },
 		{ "exe", "Exe 6", "Shows in Exe 6's announcement window." },
 		{ "global", "Global Message kit", "Uses the GlobalMessageAccess script's messages." },
+		{ "remote", "Your game's announcement remote", "Fires your own announcement RemoteEvent to every player, like your admin panel does." },
 		{ "adminhub", "Admin Hub banner", "A banner across the top of the screen." },
 	}
 	for _, o in options do
@@ -607,6 +620,21 @@ page("Announcements", function(p)
 			end)
 		end
 	end
+
+	local r = card(p)
+	label(r, "Your announcement remote", 16, true)
+	label(r, (found.remote and ("Using <b>" .. tostring(found.remote) .. "</b>. ") or "None found yet. ") .. "If your admin panel has its own announcement RemoteEvent, put its path here, then list what it expects in order, from: name, text, userId, title, seconds.", 13, false, "muted")
+	local path = input(r, "ReplicatedStorage.AdminSystem.Remotes.BroadcastAnnounce", S.AnnounceRemote or "")
+	path.FocusLost:Connect(function()
+		local v = path.Text:gsub("^%s+", ""):gsub("%s+$", "")
+		if v ~= (S.AnnounceRemote or "") then S.AnnounceRemote = v markDirty() end
+	end)
+	local args = input(r, "name,text,userId", S.AnnounceArgs or "name,text,userId")
+	args.FocusLost:Connect(function()
+		local v = args.Text:gsub("%s", "")
+		if v == "" then v = "name,text,userId" end
+		if v ~= S.AnnounceArgs then S.AnnounceArgs = v markDirty() end
+	end)
 end)
 
 -- Help

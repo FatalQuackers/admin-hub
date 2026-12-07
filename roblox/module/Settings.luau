@@ -46,4 +46,9 @@ return {
 	-- or a ModuleScript called AdminHubAnnounce) and falls back to Admin Hub's banner.
 	-- Or set "exe", "global", "custom" or "adminhub".
 	Announcements = "auto",
+
+	-- Only for Announcements = "remote": your game's own announcement RemoteEvent and what it expects, in order
+	-- (from name, text, userId, title, seconds). Leave empty to let Admin Hub find common ones.
+	AnnounceRemote = "",
+	AnnounceArgs = "name,text,userId",
 }
