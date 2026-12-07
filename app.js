@@ -89,7 +89,7 @@
     el.innerHTML = `${ic(icon)}<div>${esc(msg)}${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
     $("#toasts").appendChild(el);
     paint();
-    setTimeout(() => el.remove(), 4300);
+    setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 260); }, 4300);
   }
   function log(action, target, detail, serverName) {
     D.audit.unshift({ t: now(), staff: ME.name, action, target: target || "", detail: detail || "", server: serverName || "", via: editions[S.edition], game: S.game });
@@ -130,27 +130,43 @@
   const modalRoot = $("#modal-root");
   let modalState = null; // { render, onKey }
   let lastFocus = null;
+  let closeTimer = null;
   function openModal(render, opts = {}) {
     if (!modalState) lastFocus = document.activeElement;
-    modalState = { render, cls: opts.cls || "", palette: !!opts.palette };
+    clearTimeout(closeTimer);
+    modalState = { render, cls: opts.cls || "", palette: !!opts.palette, fresh: true };
     drawModal(true);
   }
-  function drawModal(focus) {
+  function drawModal(focus, dir) {
     if (!modalState) return;
-    const scroll = $(".modal", modalRoot)?.scrollTop || 0;
-    modalRoot.innerHTML = `<div class="modal-wrap"><div class="modal ${modalState.cls}" role="dialog" aria-modal="true">${modalState.render.html()}</div></div>`;
-    const m = $(".modal", modalRoot);
+    let wrap = $(".modal-wrap", modalRoot);
+    if (modalState.fresh || !wrap || wrap.classList.contains("closing")) {
+      modalRoot.innerHTML = `<div class="modal-wrap"><div class="modal" role="dialog" aria-modal="true"></div></div>`;
+      wrap = $(".modal-wrap", modalRoot);
+      wrap.addEventListener("mousedown", (e) => { if (e.target === wrap) closeModal(); });
+      modalState.fresh = false;
+    }
+    const m = $(".modal", wrap);
+    const scroll = m.scrollTop;
+    m.className = `modal ${modalState.cls}`;
+    m.innerHTML = modalState.render.html();
+    if (dir) { void m.offsetWidth; m.classList.add(dir === "back" ? "slide-back" : "slide-fwd"); }
     m.scrollTop = focus ? 0 : scroll;
-    $(".modal-wrap", modalRoot).addEventListener("mousedown", (e) => { if (e.target.classList.contains("modal-wrap")) closeModal(); });
     $$("[data-close]", m).forEach((b) => (b.onclick = closeModal));
     modalState.render.mount?.(m);
     paint();
-    if (focus) (m.querySelector("[autofocus]") || m.querySelector("input, button:not([data-close])") || m).focus();
+    if (focus) (m.querySelector("[autofocus]") || m.querySelector("input, button:not([data-close])") || m).focus({ preventScroll: true });
   }
   function closeModal() {
+    if (!modalState) return;
     modalState = null;
-    modalRoot.innerHTML = "";
-    lastFocus?.focus?.();
+    const wrap = $(".modal-wrap", modalRoot);
+    if (wrap) {
+      wrap.classList.add("closing");
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => { if (!modalState) modalRoot.innerHTML = ""; }, 200);
+    }
+    lastFocus?.focus?.({ preventScroll: true });
   }
   const head = (title, sub, opts = {}) => `<div class="modal-head">${opts.back ? `<button class="icon-btn" data-back aria-label="Back">${ic("chevron-left")}</button>` : ""}${opts.lead || ""}<div class="grow"><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ""}</div><button class="icon-btn" data-close aria-label="Close">${ic("x")}</button></div>`;
 
@@ -252,7 +268,7 @@
 
   function playerMount(m, st) {
     const p = P(st.id);
-    const go = (page) => { st.page = page; drawModal(true); };
+    const go = (page) => { st.page = page; drawModal(true, page === "main" ? "back" : "fwd"); };
     $$("[data-back]", m).forEach((b) => (b.onclick = () => go("main")));
     $$("[data-pa]", m).forEach((b) => (b.onclick = () => {
       const a = b.dataset.pa;
@@ -317,7 +333,7 @@
     const id = `prm-${i}`;
     if (prm.type === "player") {
       return `<div class="field picker"><span class="lbl">${esc(prm.label)}</span>
-        <div class="picked">${st.players.map((pid) => `<span class="pill">${esc(P(pid).user)}<button type="button" data-unpick="${pid}" aria-label="Remove ${esc(P(pid).user)}">×</button></span>`).join("") || `<span class="muted" style="font-size:13px">No one picked yet</span>`}</div>
+        <div class="picked">${st.players.map((pid) => `<span class="pill ${st.just === pid ? "just" : ""}">${esc(P(pid).user)}<button type="button" data-unpick="${pid}" aria-label="Remove ${esc(P(pid).user)}">×</button></span>`).join("") || `<span class="muted" style="font-size:13px">No one picked yet</span>`}</div>
         <div class="search">${ic("search")}<input id="pq" placeholder="Search players in ${esc(game().name)}" autocomplete="off" value="${esc(st.q)}"></div>
         ${prm.single ? "" : `<div class="chips"><button type="button" class="chip-btn" data-quick="reported">Reported players</button><button type="button" class="chip-btn" data-quick="server">Everyone in a server</button></div>`}
         <div class="pick-results" id="presults"></div></div>`;
@@ -343,7 +359,7 @@
     if (st.pickCmd) {
       const q = $("#rq", m);
       q.oninput = () => { st.q = q.value; $("#rlist", m).innerHTML = cmdButtons(allCommands().filter((c) => c.params.some((x) => x.type === "player") && match(c, st.q)), true); paint(); bindPick(); };
-      const bindPick = () => $$("[data-runpick]", m).forEach((b) => (b.onclick = () => { st.cmdId = b.dataset.runpick; st.pickCmd = false; st.q = ""; drawModal(true); }));
+      const bindPick = () => $$("[data-runpick]", m).forEach((b) => (b.onclick = () => { st.cmdId = b.dataset.runpick; st.pickCmd = false; st.q = ""; drawModal(true, "fwd"); }));
       bindPick();
       return;
     }
@@ -357,7 +373,7 @@
       if (!q) { box.innerHTML = ""; return; }
       const list = online().filter((p) => !st.players.includes(p.id) && (p.user.toLowerCase().includes(q) || p.display.toLowerCase().includes(q))).slice(0, 8);
       box.innerHTML = list.map((p) => `<button type="button" data-pick="${p.id}">${av(p.look)}<span><b>${esc(p.display)}</b> <span class="muted">@${esc(p.user)}</span></span><span class="muted" style="margin-left:auto;font-size:12.5px">${esc(serverById(p.server).name)}</span></button>`).join("") || `<div class="muted" style="padding:10px 12px;font-size:13px">No one online matches "${esc(st.q)}"</div>`;
-      $$("[data-pick]", box).forEach((b) => (b.onclick = () => { const id = +b.dataset.pick; st.players = prm.single ? [id] : [...st.players, id]; st.q = ""; capture(); drawModal(); $("#pq", $(".modal"))?.focus(); }));
+      $$("[data-pick]", box).forEach((b) => (b.onclick = () => { const id = +b.dataset.pick; st.players = prm.single ? [id] : [...st.players, id]; st.just = id; st.q = ""; capture(); drawModal(); st.just = null; $("#pq", $(".modal"))?.focus(); }));
     };
     const capture = () => $$("[data-prm]", m).forEach((el) => (st.values[el.dataset.prm] = el.type === "range" ? +el.value : el.value));
     if (pq) { pq.oninput = () => { st.q = pq.value; drawResults(); }; drawResults(); if (!st.players.length) pq.focus(); }
@@ -562,8 +578,8 @@
       <section class="tile span-4">
         <div class="tile-head"><h3>${ic("trending-up")}Players, last 30 ticks</h3><span class="pill pill-good">Live</span></div>
         <svg class="spark" viewBox="0 0 300 96" preserveAspectRatio="none" role="img" aria-label="Player count trend, now ${totalOnline()}">
-          <polyline points="0,96 ${pts} 300,96" fill="var(--accent-soft)" stroke="none"/>
-          <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+          <polyline class="area" points="0,96 ${pts} 300,96" fill="var(--accent-soft)" stroke="none"/>
+          <polyline class="line" pathLength="1" points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
         </svg>
         <div class="muted" style="font-size:12.5px;display:flex;justify-content:space-between"><span>Low ${Math.min(...playerHist)}</span><span>Now ${totalOnline()}</span><span>High ${Math.max(...playerHist)}</span></div>
       </section>
@@ -672,7 +688,7 @@
 
   const banState = { tab: "active", q: "", sel: new Set() };
   views.bans = () => {
-    const banned = gamePlayers().filter((p) => p.banned);
+    const banned = activeBans();
     const hist = gamePlayers().flatMap((p) => p.history.filter((h) => h.kind === "ban" || h.kind === "unban").map((h) => ({ ...h, p }))).sort((a, b) => b.t - a.t);
     const q = banState.q.toLowerCase();
     view.innerHTML = `${viewHead("Bans", "Powered by Roblox's Ban API: bans follow the account into every server, and can include alt accounts.", `<button class="btn btn-accent" id="banuser">${ic("user-x")}Ban a user</button>`)}
@@ -761,17 +777,19 @@
     view.innerHTML = `${viewHead("Team Connect", "Talk to staff in every server and on the web panel at once. Share a player so everyone can act on them.")}
       <div class="chat"><div class="chat-msgs" id="msgs"></div>
       <form class="chat-input" id="chatf"><button type="button" class="icon-btn" id="sharep" aria-label="Share a player">${ic("user-plus")}</button><input class="input" id="chatt" placeholder="Message here..." autocomplete="off" aria-label="Message"><button class="btn btn-accent" type="submit" aria-label="Send">${ic("send")}</button></form></div>`;
-    drawChat();
+    chatSeen = 0; drawChat();
     $("#chatf").onsubmit = (e) => { e.preventDefault(); const v = $("#chatt").value.trim(); if (!v) return; $("#chatt").value = ""; postChat(ME.name, v); };
     $("#sharep").onclick = () => openModal({
       html: () => `${head("Share a player", "Pick someone online")}<div class="modal-body"><div class="search">${ic("search")}<input id="spq" placeholder="Search players" autocomplete="off" autofocus></div><div class="list" id="spl"></div></div>`,
       mount: (m) => { const draw = () => { const q = $("#spq", m).value.toLowerCase(); $("#spl", m).innerHTML = online().filter((p) => !q || p.user.toLowerCase().includes(q)).sort((a, b) => reported(b.id) - reported(a.id)).slice(0, 8).map((p) => `<button class="aitem" data-share="${p.id}">${av(p.look)}<span>${esc(p.display)} <span class="muted">@${esc(p.user)}</span></span>${reported(p.id) ? `<span class="pill pill-bad" style="margin-left:auto">Reported</span>` : ""}</button>`).join(""); $$("[data-share]", m).forEach((b) => (b.onclick = () => { closeModal(); postChat(ME.name, "", +b.dataset.share); })); }; $("#spq", m).oninput = draw; draw(); },
     });
   };
+  let chatSeen = 0;
   function drawChat() {
     const box = $("#msgs");
     if (!box) return;
-    box.innerHTML = D.chat.map((c) => { const s = D.staffBy(c.by); const p = c.card && P(c.card); return `<div class="msg">${av(s.look)}<div style="min-width:0"><div class="msg-top"><b>${esc(c.by)}</b><span class="pill ${s.me ? "pill-accent" : ""}">${esc(s.rank)}</span><span>${timeStr(c.t)}</span></div>${c.text ? `<div class="msg-text">${esc(c.text)}</div>` : ""}${p ? `<button class="msg-card" data-player="${p.id}">${av(p.look)}<span><b>${esc(p.display)}</b> <span class="muted">@${esc(p.user)}</span><br><span class="sub">${p.banned ? "Banned" : p.server ? `In ${esc(serverById(p.server)?.name)}` : "Offline"}${reported(p.id) ? ", reported" : ""}</span></span></button>` : ""}</div></div>`; }).join("");
+    const seen = chatSeen; chatSeen = D.chat.length;
+    box.innerHTML = D.chat.map((c, i) => { const s = D.staffBy(c.by); const p = c.card && P(c.card); return `<div class="msg ${seen && i >= seen ? "msg-new" : ""}">${av(s.look)}<div style="min-width:0"><div class="msg-top"><b>${esc(c.by)}</b><span class="pill ${s.me ? "pill-accent" : ""}">${esc(s.rank)}</span><span>${timeStr(c.t)}</span></div>${c.text ? `<div class="msg-text">${esc(c.text)}</div>` : ""}${p ? `<button class="msg-card" data-player="${p.id}">${av(p.look)}<span><b>${esc(p.display)}</b> <span class="muted">@${esc(p.user)}</span><br><span class="sub">${p.banned ? "Banned" : p.server ? `In ${esc(serverById(p.server)?.name)}` : "Offline"}${reported(p.id) ? ", reported" : ""}</span></span></button>` : ""}</div></div>`; }).join("");
     box.scrollTop = box.scrollHeight;
   }
 
@@ -926,12 +944,42 @@ Bridge.setup({
     $("#top-title").textContent = (nav.find((n) => n.id === v) || { label: "More" }).label;
     $("#conn-label").textContent = `${game().name} via ${editions[S.edition]}`;
     $("#me-av").innerHTML = avatarSvg(ME.look);
+    placePill();
   }
-  function render() { views[current()](); drawNav(); paint(); }
+  let pillY = null;
+  function placePill() {
+    const navEl = $("#nav"), act = $("a.active", navEl);
+    if (!act || !act.offsetHeight) return;
+    const pill = document.createElement("span");
+    pill.className = "nav-pill";
+    navEl.prepend(pill);
+    pill.style.height = act.offsetHeight + "px";
+    pill.style.transform = `translateY(${pillY ?? act.offsetTop}px)`;
+    void pill.offsetWidth;
+    pill.style.transform = `translateY(${act.offsetTop}px)`;
+    pillY = act.offsetTop;
+  }
+  const ENTER = ".view-head, .toolbar, .chips, .bento > *, .server-grid > *, .cmd-group, .table-wrap, .chat, .view > section.tile, .legend, .view > h3";
+  let enteredAt = 0;
+  function enter() {
+    enteredAt = Date.now();
+    const all = $$(ENTER, view);
+    const items = all.filter((el) => !all.some((o) => o !== el && o.contains(el))).slice(0, 16);
+    items.forEach((el, i) => { el.style.setProperty("--i", i); el.classList.add("rise"); });
+    $(".spark", view)?.classList.add("draw");
+    $$(".stat b", view).forEach((b) => {
+      const to = parseInt(b.textContent, 10);
+      if (!/^\d+$/.test(b.textContent.trim()) || to < 2) return;
+      const t0 = performance.now(), dur = 700;
+      const step = (t) => { const k = Math.min(1, (t - t0) / dur); b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1 && b.isConnected) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  function render() { views[current()](); drawNav(); paint(); enter(); }
   function refresh() {
     const a = document.activeElement;
     const typing = a && view.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
-    if (!typing) { const y = view.scrollTop; views[current()](); view.scrollTop = y; }
+    if (!typing && Date.now() - enteredAt > 900) { const y = view.scrollTop; views[current()](); view.scrollTop = y; }
     drawNav(); paint();
   }
   window.addEventListener("hashchange", () => { closeModal(); render(); view.scrollTop = 0; view.focus({ preventScroll: true }); });
@@ -940,7 +988,7 @@ Bridge.setup({
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-fav],[data-run],[data-player],[data-server],[data-go],[data-pban]");
     if (!t) return;
-    if (t.dataset.fav) { e.stopPropagation(); const id = t.dataset.fav; S.favorites = S.favorites.includes(id) ? S.favorites.filter((f) => f !== id) : [...S.favorites, id]; save(); toast(S.favorites.includes(id) ? `Pinned ${cmdById(id).name} to Home` : `Unpinned ${cmdById(id).name}`, "", "star"); return refresh(); }
+    if (t.dataset.fav) { e.stopPropagation(); const id = t.dataset.fav; S.favorites = S.favorites.includes(id) ? S.favorites.filter((f) => f !== id) : [...S.favorites, id]; save(); toast(S.favorites.includes(id) ? `Pinned ${cmdById(id).name} to Home` : `Unpinned ${cmdById(id).name}`, "", "star"); enteredAt = 0; refresh(); $(`[data-fav="${id}"]`)?.classList.add("pop"); return; }
     if (t.dataset.run) { const c = cmdById(t.dataset.run); if (!canRun(c)) return toast(`${c.name} needs ${cmdRank(c)}`, "Change who can use it in Customize.", "lock"); return openRunner(c.id, { players: t.dataset.pl ? t.dataset.pl.split(",").map(Number) : [] }); }
     if (t.dataset.pban) return openPlayer(+t.dataset.pban, "ban");
     if (t.dataset.player) return openPlayer(+t.dataset.player);
@@ -968,16 +1016,17 @@ Bridge.setup({
     playerHist.push(totalOnline()); playerHist.shift();
     if (D.rand() < 0.07) { const r = D.makeReport(S.game, 0); if (S.notifyReports) toast(`New report on @${P(r.against).user}`, `"${r.reason}" in ${serverById(r.server).name}`, "flag"); }
     if (D.rand() < 0.06) { const who = D.pick(D.staff.filter((x) => x.online && !x.me)); postChat(who.name, D.pick(D.staffReplies)); }
-    if (["home", "servers", "reports"].includes(current())) refresh(); else drawNav();
+    if (["home", "servers", "reports"].includes(current()) && Date.now() - enteredAt > 1200) refresh(); else drawNav();
     paint();
   }, 3500);
   setInterval(() => Object.values(D.servers).flat().forEach((s) => s.uptime++), MIN);
 
   // ---------- onboarding ----------
-  const ob = { step: 0, signed: false, install: 0 };
+  const ob = { step: 0, signed: false, install: 0, dir: null, first: true };
   function startOnboarding() {
     closeModal();
-    ob.step = 0; ob.signed = false; ob.install = 0;
+    ob.step = 0; ob.signed = false; ob.install = 0; ob.first = true; ob.dir = null;
+    $("#onboarding").classList.remove("leaving");
     $("#app").hidden = true; $("#onboarding").hidden = false;
     drawOb();
   }
@@ -1008,7 +1057,7 @@ Bridge.setup({
           : [`Checking you own ${game().name}`, `Finding ${editions[S.edition]} in your game`, `Turning on the web panel in ${editions[S.edition]}`, `Importing ${editions[S.edition]} roles and custom commands`, "Connecting live servers"];
         const done = ob.install >= items.length;
         return { body: `${logo}<h2 style="margin-top:28px">${done ? "Installed" : "Install with one click"}</h2><p>${done ? "Your game is connected." : `Adds Flare Web Panel to ${esc(game().name)}.`}</p>
-          <ul class="install-list">${items.map((t, i) => `<li class="${i < ob.install ? "done" : i === ob.install && ob.running ? "run" : ""}"><span class="st">${i < ob.install ? ic("check") : ""}</span>${esc(t)}</li>`).join("")}</ul>`,
+          <ul class="install-list">${items.map((t, i) => `<li class="${i < ob.install ? "done" : i === ob.install && ob.running ? "run" : ""} ${i === ob.install - 1 && ob.justTicked ? "just" : ""}"><span class="st">${i < ob.install ? ic("check") : ""}</span>${esc(t)}</li>`).join("")}</ul>`,
           btn: done ? "Continue" : ob.running ? "Installing..." : "Install", disabled: !!ob.running, install: !done };
       },
       () => ({ body: `${logo}<h2 style="margin-top:28px">Make it yours</h2><p>Pick an accent color. Change it later in Customize.</p>
@@ -1022,12 +1071,14 @@ Bridge.setup({
         btn: "Open panel" }),
     ];
     const s = steps[ob.step]();
-    $("#onboarding").innerHTML = `<div class="ob-card">
+    $("#onboarding").innerHTML = `<div class="ob-card ${ob.first ? "first" : ""}">
       <div class="ob-top">${ob.step ? `<button class="icon-btn" id="obback" aria-label="Back">${ic("chevron-left")}</button>` : "<span></span>"}<button class="icon-btn" id="obskip" aria-label="Skip onboarding">${ic("x")}</button></div>
       <div class="ob-body">${s.body}</div>
       <div class="ob-foot"><button class="btn btn-accent btn-pill" id="obnext" ${s.disabled ? "disabled" : ""}>${s.btn}</button>${dots}${s.fine ? `<p class="ob-fine">${s.fine}</p>` : ""}</div></div>`;
     paint();
-    $("#obback")?.addEventListener("click", () => { ob.step--; drawOb(); });
+    if (ob.dir) { const body = $(".ob-body"); [...body.children].forEach((el, i) => el.style.setProperty("--i", i)); body.classList.add(ob.dir === "back" ? "slide-back" : "slide-fwd"); }
+    ob.first = false; ob.dir = null; ob.justTicked = false;
+    $("#obback")?.addEventListener("click", () => { ob.step--; ob.dir = "back"; drawOb(); });
     $("#obskip").onclick = finishOb;
     $("#obsign")?.addEventListener("click", () => { ob.signed = true; drawOb(); });
     $$("[data-obg]").forEach((b) => (b.onclick = () => { S.game = b.dataset.obg; drawOb(); }));
@@ -1037,20 +1088,28 @@ Bridge.setup({
       if (s.install) {
         ob.running = true; drawOb();
         const n = S.edition === "bridge" ? 4 : 5;
-        const tick = () => { ob.install++; if (ob.install >= n) ob.running = false; drawOb(); if (ob.install < n) setTimeout(tick, 650); };
+        const tick = () => { ob.install++; ob.justTicked = true; if (ob.install >= n) ob.running = false; drawOb(); if (ob.install < n) setTimeout(tick, 650); };
         setTimeout(tick, 650);
         return;
       }
       if (ob.step === steps.length - 1) return finishOb();
-      ob.step++; drawOb();
+      ob.step++; ob.dir = "fwd"; drawOb();
       $("#obnext")?.focus();
     };
   }
   function finishOb() {
     S.onboarded = true; save(); applyLook();
-    $("#onboarding").hidden = true; $("#app").hidden = false;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("#onboarding").classList.add("leaving");
+    setTimeout(() => {
+      $("#onboarding").hidden = true; $("#onboarding").classList.remove("leaving");
+      $("#app").hidden = false; $("#app").classList.remove("app-in"); void $("#app").offsetWidth; $("#app").classList.add("app-in");
+      openApp();
+    }, reduce ? 0 : 280);
+  }
+  function openApp() {
     $("#game-select").value = S.game; $("#edition-select").value = S.edition;
-    location.hash = "home"; render();
+    if (location.hash !== "#home") location.hash = "home"; else render();
     toast(`Welcome, ${ME.name}`, "Sample data only. Use Search (or Ctrl K) to find players and run commands.", "sparkles");
   }
 

@@ -479,3 +479,86 @@ pre .c { color: #7d84a8; } pre .k { color: #ff9a6e; } pre .s { color: #9be3c0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Motion ---------- */
+:root { --ease: cubic-bezier(.22, .8, .24, 1); --spring: cubic-bezier(.34, 1.4, .64, 1); }
+body, .app, .sidebar, .topbar { transition: background-color .35s var(--ease); }
+.btn, .icon-btn, .chip-btn, .seg button, .tabbar a, .aitem, .pal-item, .choice, .swatch, .dur-grid button, .pick-results button, .star, .search-btn, .select-chip, .input, .search input, .who-btn, .msg-card {
+  transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .2s var(--ease), box-shadow .2s var(--ease), opacity .18s;
+}
+.cmd, .qc, .server, .stat, .tile { transition: transform .25s var(--ease), border-color .25s var(--ease), background-color .25s var(--ease), box-shadow .25s var(--ease); }
+@media (hover: hover) {
+  .cmd:hover, .qc:hover, .server:hover, button.stat:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(0, 0, 0, .28); }
+  .swatch:hover { transform: scale(1.08); }
+  .aitem:hover .chev { transform: translateX(3px); color: var(--muted); }
+}
+.btn:active, .icon-btn:active, .chip-btn:active, .qc:active, .cmd:active, .server:active, .choice:active, button.stat:active, .dur-grid button:active, .seg button:active, .aitem:active, .swatch:active { transform: scale(.97); transition-duration: .08s; }
+.aitem .chev { transition: transform .2s var(--ease), color .2s; }
+.switch span, .switch span::after { transition: background-color .2s var(--ease), transform .28s var(--spring); }
+
+/* page enter: one staggered rise per navigation */
+.rise { animation: rise .5s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 38ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.99); } }
+
+/* sidebar highlight that glides between items */
+.nav { position: relative; }
+.nav a { position: relative; z-index: 1; }
+.nav a.active { background: transparent; }
+.nav a.active:hover { background: transparent; }
+.nav-pill { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: var(--r-md); background: var(--tile-2); pointer-events: none; transition: transform .38s var(--spring), height .25s var(--ease); }
+.nav-pill::before { content: ""; position: absolute; left: 0; top: 25%; bottom: 25%; width: 3px; border-radius: 3px; background: var(--accent); }
+.tabbar a svg { transition: transform .25s var(--spring), color .2s; }
+.tabbar a.active svg { transform: translateY(-2px) scale(1.1); }
+
+/* modal open / close / page slides */
+.modal-wrap.closing { animation: fadeout .18s var(--ease) forwards; pointer-events: none; }
+.modal-wrap.closing .modal { animation: sink .18s var(--ease) forwards; }
+@keyframes fadeout { to { opacity: 0; } }
+@keyframes sink { to { opacity: 0; transform: translateY(8px) scale(.97); } }
+.modal.slide-fwd > * { animation: in-right .3s var(--ease) backwards; }
+.modal.slide-back > * { animation: in-left .3s var(--ease) backwards; }
+.modal.slide-fwd > :nth-child(2), .modal.slide-back > :nth-child(2) { animation-delay: .03s; }
+@keyframes in-right { from { opacity: 0; transform: translateX(28px); } }
+@keyframes in-left { from { opacity: 0; transform: translateX(-28px); } }
+.picked .pill.just { animation: pop .3s var(--spring); }
+
+/* toasts leave as smoothly as they arrive */
+.toast.out { animation: toastout .25s var(--ease) forwards; }
+@keyframes toastout { to { opacity: 0; transform: translateY(-8px) scale(.96); } }
+
+/* chart draws itself, stars and checks pop */
+.spark.draw .line { animation: draw 1.2s var(--ease) both; }
+.spark.draw .area { animation: fadein .8s .35s var(--ease) both; }
+@keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes fadein { from { opacity: 0; } }
+.star.pop svg.lucide { animation: starpop .45s var(--spring); }
+@keyframes starpop { 40% { transform: scale(1.45) rotate(-12deg); } }
+.msg-new { animation: rise .4s var(--spring) backwards; }
+.row-item.flash { animation: flash 1.2s var(--ease); }
+@keyframes flash { from { background: var(--accent-soft); } }
+
+/* onboarding steps slide; card arrives; app fades in */
+.ob-card.first { animation: up .55s var(--ease); }
+.ob-body.slide-fwd > * { animation: in-right .4s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.ob-body.slide-back > * { animation: in-left .4s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.ob-preview .pcard { animation: float 6s ease-in-out infinite; }
+@keyframes float { 50% { transform: rotateX(12deg) rotateZ(-2deg) translateY(-6px); } }
+.install-list li.just .st { animation: pop .4s var(--spring); }
+.install-list li { transition: color .25s var(--ease); }
+.app.app-in { animation: appin .55s var(--ease); }
+@keyframes appin { from { opacity: 0; transform: scale(.985); } }
+.onboarding.leaving .ob-card { animation: sink .3s var(--ease) forwards; }
+
+@media (max-width: 560px) {
+  .modal-wrap .modal { animation: sheet .32s var(--ease); }
+  .modal-wrap.closing .modal { animation: sheet-out .2s var(--ease) forwards; }
+  @keyframes sheet { from { transform: translateY(100%); } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
+  .toast.out { animation-name: toastout-sm; }
+  @keyframes toastout-sm { to { opacity: 0; transform: translateY(8px) scale(.96); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.who-btn > div > b, .who-btn > div > .sub { display: block; }
+.who-btn > div > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -118,7 +118,9 @@ window.FWP = (() => {
     for (let i = 0; i < (g.id === "pd" ? 9 : 5); i++) {
       const p = offline[i];
       p.bad = true;
-      addBan(p, pick(["1 day", "3 days", "7 days", "30 days", "Permanent", "Permanent"]), pick(banReasons), pick(otherStaff()), int(1, 20 * 24) * HOUR, { alts: rand() < 0.4, evidence: rand() < 0.5 ? "Video clip" : "" });
+      const len = pick(["1 day", "3 days", "7 days", "30 days", "Permanent", "Permanent"]);
+      const maxH = { "1 day": 20, "3 days": 60, "7 days": 150, "30 days": 600, Permanent: 480 }[len];
+      addBan(p, len, pick(banReasons), pick(otherStaff()), int(1, maxH) * HOUR, { alts: rand() < 0.4, evidence: rand() < 0.5 ? "Video clip" : "" });
     }
   });
 
