@@ -288,6 +288,14 @@ local Settings = require(script.Parent.Settings)
 local Core = {}
 
 Core.Settings = Settings
+
+-- Users must pair each user ID with a role, like [12345678] = "Admin". A plain list of IDs gives no one a role.
+for k, v in Settings.Users or {} do
+	if typeof(v) == "number" then
+		warn(string.format('[Admin Hub] Settings.Users has %d with no role. Write it as [%d] = "Admin" (or "Owner", "Moderator"...). It is ignored until then.', v, v))
+		Settings.Users[k] = nil
+	end
+end
 Core.Roles = { "Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner" } -- index = power
 Core.Locked = false
 Core.Slowmode = 0
