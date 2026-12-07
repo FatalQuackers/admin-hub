@@ -13,10 +13,11 @@ local RunService = game:GetService("RunService")
 local Core = require(script.Parent.Core)
 local Commands = require(script.Parent.Commands)
 local Announce = require(script.Parent.Announce)
+local Bridge = require(script.Parent.Bridge)
 
 local Web = {}
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 -- Studio test servers have no JobId, so give them a made-up one for this session
 local JOB_ID = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
 local EVERY = 5 -- seconds between check-ins
@@ -65,6 +66,8 @@ local function checkIn()
 		info = { chat = Core.Settings.ShareChatWithWeb == true, prefix = Core.Settings.Prefix, announce = Announce.mode() },
 		-- staff set up in the plugin, so the website can list them and let them sign in
 		staffConfig = staffConfig(),
+		-- commands from your game's own admin system (see the Bridge script)
+		bridge = Bridge.describe(),
 		maxPlayers = Players.MaxPlayers,
 		uptime = os.time() - startedAt,
 		locked = Core.Locked,
@@ -106,7 +109,14 @@ local function checkIn()
 		-- the website already checked the staff member's role, and we check it again here
 		local by = cmd.by or {}
 		local role = Core.roleOf(by.userId or 0) or by.role
-		local done, message = Commands.run(cmd.name, { userId = by.userId or 0, name = by.name or "Web panel", role = role }, nil, cmd.values or {})
+		local byInfo = { userId = by.userId or 0, name = by.name or "Web panel", role = role }
+		local done, message
+		if cmd.name == "bridge" then
+			local v = cmd.values or {}
+			done, message = Bridge.run(byInfo, v.cmd, v.args)
+		else
+			done, message = Commands.run(cmd.name, byInfo, nil, cmd.values or {})
+		end
 		table.insert(results, { id = cmd.id, ok = done, message = message })
 	end
 end

@@ -411,10 +411,55 @@
     { id: "shutdown", name: "Shut down", icon: "power", rank: "Head Admin", params: ["server1", "text"] },
   ];
   views.commands = () => {
+    const gc = G.gameCommands || [];
+    const systems = [...new Set(gc.map((c) => c.system))];
     view.innerHTML = `${head("Commands", "Every command as a button. Your game runs it and checks your role again before it does.")}
+      ${systems.map((sys) => `<div class="tile-head" style="margin:4px 0 10px"><h3>${ic("puzzle")}${esc(sys)}</h3><span class="sub muted">From your game's own admin system</span></div>
+        <div class="cmd-grid" style="margin-bottom:22px">${gc.filter((c) => c.system === sys).map((c) => { const ok = can(c.rank); return `<div class="cmd-wrap"><button class="cmd ${ok ? "" : "locked"}" data-gcmd="${esc(c.name)}" title="${esc(c.help || "")}"><span class="qi">${ic(c.params.some((p) => p.kind === "players") ? "user-cog" : "zap")}</span><span style="min-width:0"><b>${esc(c.label)}</b><span class="sub">${ok ? c.rank + "+" : "Needs " + c.rank}</span></span></button></div>`; }).join("")}</div>`).join("")}
+      ${systems.length ? `<div class="tile-head" style="margin:4px 0 10px"><h3>${ic("shield")}Admin Hub</h3></div>` : ""}
       <div class="cmd-grid">${CMDS.map((c) => { const ok = can(c.rank); return `<div class="cmd-wrap"><button class="cmd ${ok ? "" : "locked"}" data-cmd="${c.id}"><span class="qi">${ic(c.icon)}</span><span style="min-width:0"><b>${c.name}</b><span class="sub">${ok ? c.rank + "+" : "Needs " + c.rank}</span></span></button></div>`; }).join("")}</div>`;
     $$("[data-cmd]").forEach((b) => (b.onclick = () => runner(b.dataset.cmd, {})));
+    $$("[data-gcmd]").forEach((b) => (b.onclick = () => gameRunner(b.dataset.gcmd)));
   };
+
+  // a command from the game's own admin system: the form is built from the fields the game described
+  function gameRunner(name) {
+    const c = (G.gameCommands || []).find((x) => x.name === name);
+    if (!c) return toast("That command is gone", "Your game no longer lists it.", "triangle-alert");
+    if (!can(c.rank)) return toast(`${c.label} needs ${c.rank}`, "Ask your game's Owner or a Head Admin.", "lock");
+    const pkey = (c.params.find((p) => p.kind === "players") || {}).key;
+    let picked = [];
+    const field = (p, i) => {
+      const id = `g-${i}`;
+      if (p.kind === "players") return `<div class="field picker"><span class="lbl">${esc(p.label || "Players")}</span><div class="picked" id="picked"></div><div class="search">${ic("search")}<input id="f-pq" placeholder="Search players online" autocomplete="off"></div><div class="pick-results" id="f-pr"></div></div>`;
+      if (p.kind === "number") return `<div class="field"><label for="${id}">${esc(p.label)}</label><input class="input" type="number" id="${id}" data-key="${esc(p.key)}" data-kind="number" ${p.min != null ? `min="${p.min}"` : ""} ${p.max != null ? `max="${p.max}"` : ""} value="${esc(p.default ?? "")}" placeholder="${esc(p.placeholder || "")}"></div>`;
+      if (p.kind === "bool") return `<div class="set-row"><div><b>${esc(p.label)}</b></div><label class="switch"><input type="checkbox" id="${id}" data-key="${esc(p.key)}" data-kind="bool" ${p.default === true ? "checked" : ""}><span></span></label></div>`;
+      if (p.kind === "choice") return `<div class="field"><label for="${id}">${esc(p.label)}</label><select class="input" id="${id}" data-key="${esc(p.key)}" data-kind="choice">${(p.options || []).map((o) => `<option ${o === p.default ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
+      return `<div class="field"><label for="${id}">${esc(p.label)}</label><input class="input" id="${id}" data-key="${esc(p.key)}" data-kind="text" maxlength="200" value="${esc(typeof p.default === "string" ? p.default : "")}" placeholder="${esc(p.placeholder || "")}" autocomplete="off"></div>`;
+    };
+    const serverField = pkey ? "" : `<div class="field"><label for="f-server">Server</label><select class="input" id="f-server">${G.servers.length > 1 ? `<option value="all">All servers (${G.servers.length})</option>` : ""}${G.servers.map((sv) => `<option value="${esc(sv.job_id)}">${esc(serverName(sv.job_id))} (${sv.players.length} players)</option>`).join("")}</select></div>`;
+    modal(`${mhead(esc(c.label), `${esc(c.system)} · ${c.rank} or higher`)}<form class="modal-body" id="rf">${c.help ? `<p class="muted" style="margin-top:0">${esc(c.help)}</p>` : ""}${c.params.map(field).join("")}${serverField}<div class="modal-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-accent" type="submit">${ic("send")}Run</button></div></form>`, (m) => {
+      const drawPicked = () => { const box = $("#picked", m); if (!box) return; box.innerHTML = picked.map((p) => `<span class="pill">${esc(p.name)}<button type="button" data-unpick="${p.userId}" aria-label="Remove">×</button></span>`).join("") || `<span class="muted" style="font-size:13px">No one picked yet</span>`; $$("[data-unpick]", box).forEach((b) => (b.onclick = () => { picked = picked.filter((p) => String(p.userId) !== b.dataset.unpick); drawPicked(); })); };
+      drawPicked();
+      const pq = $("#f-pq", m);
+      if (pq) pq.oninput = () => { const q = pq.value.toLowerCase(); const res = q ? players().filter((p) => !picked.some((x) => x.userId === p.userId) && (p.name.toLowerCase().includes(q) || (p.display || "").toLowerCase().includes(q))).slice(0, 8) : []; $("#f-pr", m).innerHTML = res.map((p) => `<button type="button" data-p="${p.userId}"><span><b>${esc(p.display || p.name)}</b> <span class="muted">@${esc(p.name)}</span></span><span class="muted" style="margin-left:auto;font-size:12.5px">${esc(serverName(p.server))}</span></button>`).join(""); $$("[data-p]", m).forEach((b) => (b.onclick = () => { const p = players().find((x) => String(x.userId) === b.dataset.p); if (p) picked.push(p); pq.value = ""; $("#f-pr", m).innerHTML = ""; drawPicked(); pq.focus(); })); };
+      $("#rf", m).onsubmit = (e) => {
+        e.preventDefault();
+        const args = {};
+        $$("[data-key]", m).forEach((el) => { args[el.dataset.key] = el.dataset.kind === "bool" ? el.checked : el.dataset.kind === "number" ? Number(el.value) : el.value; });
+        if (pkey) {
+          if (!picked.length) return toast("Pick at least one player", "", "user-round-x");
+          closeModal();
+          const byServer = {};
+          for (const p of picked) (byServer[p.server] ||= []).push(p.userId);
+          for (const [server, ids] of Object.entries(byServer)) send("bridge", { cmd: c.name, args: { ...args, [pkey]: ids } }, server, `${c.label} ${picked.map((p) => p.name).join(", ")}`);
+          return;
+        }
+        if (!G.servers.length) return toast("No servers are running", "Start a server first.", "server-off");
+        closeModal(); send("bridge", { cmd: c.name, args }, $("#f-server", m).value, c.label);
+      };
+    });
+  }
 
   // the form for running one command
   function runner(cmdId, preset) {

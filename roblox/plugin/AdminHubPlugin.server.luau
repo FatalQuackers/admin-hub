@@ -13,12 +13,12 @@ local Selection = game:GetService("Selection")
 local ServerScriptService = game:GetService("ServerScriptService")
 local TweenService = game:GetService("TweenService")
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 local WEBSITE = "fatalquackers.github.io/admin-hub"
 
 -- the module's scripts, filled in by the build step
 local SOURCES = {} --[[SOURCES]]
-local ORDER = { "Main", "Settings", "Core", "Commands", "Announce", "AntiExploit", "Web", "AdminHubClient" }
+local ORDER = { "Main", "Settings", "Core", "Commands", "Announce", "Bridge", "AntiExploit", "Web", "AdminHubClient" }
 local CLASSES = { Main = "Script", AdminHubClient = "LocalScript" }
 local ROLES = { "Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner" } -- Owner = co-owner
 

@@ -20,7 +20,8 @@ const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 let lastTidy = 0;
-const lastStaff = new Map<string, string>(); // game id -> last staff setup saved, so we only write changes
+const lastStaff = new Map<string, string>();
+const lastBridge = new Map<string, string>(); // game id -> last list of the game's own admin commands // game id -> last staff setup saved, so we only write changes
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -76,6 +77,27 @@ Deno.serve(async (req) => {
     if (lastStaff.get(game.id) !== clean) {
       const { error } = await db.from("ah_config").upsert({ key: `staff:${game.id}`, value: clean });
       if (!error) lastStaff.set(game.id, clean);
+    }
+  }
+
+  // 1c. commands from the game's own admin system (Admin Hub's Bridge), shown on the website
+  if (Array.isArray(body.bridge)) {
+    const roles = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
+    const kinds = ["players", "text", "number", "bool", "choice"];
+    const cmds = (body.bridge as any[]).slice(0, 150).filter((c) => /^[A-Za-z0-9_]{1,40}$/.test(c?.name ?? "")).map((c) => ({
+      name: c.name, label: str(c.label, 60) || c.name, system: str(c.system, 40) || "Your game", help: str(c.help, 200),
+      rank: roles.includes(c.rank) ? c.rank : "Admin",
+      params: (Array.isArray(c.params) ? c.params : []).slice(0, 8).filter((p: any) => /^[A-Za-z0-9_]{1,30}$/.test(p?.key ?? "") && kinds.includes(p?.kind)).map((p: any) => ({
+        key: p.key, kind: p.kind, label: str(p.label, 40) || p.key, min: num(p.min), max: num(p.max),
+        default: typeof p.default === "boolean" ? p.default : num(p.default) ?? (typeof p.default === "string" ? str(p.default, 60) : null),
+        options: Array.isArray(p.options) ? p.options.slice(0, 60).map((o: unknown) => str(o, 40)).filter(Boolean) : null,
+        placeholder: str(p.placeholder, 60),
+      })),
+    }));
+    const clean = JSON.stringify(cmds);
+    if (lastBridge.get(game.id) !== clean) {
+      const { error } = await db.from("ah_config").upsert({ key: `commands:${game.id}`, value: clean });
+      if (!error) lastBridge.set(game.id, clean);
     }
   }
 

@@ -14,7 +14,7 @@ const ROLES = ["Trial Moderator", "Moderator", "Admin", "Head Admin", "Owner"];
 const power = (r: string | null | undefined) => (r ? ROLES.indexOf(r) + 1 : 0);
 // the lowest role that can run each command from the website (the game checks again)
 const COMMAND_RANK: Record<string, string> = {
-  kick: "Trial Moderator", warn: "Trial Moderator", say: "Trial Moderator", mute: "Trial Moderator", unmute: "Trial Moderator", notify: "Trial Moderator",
+  kick: "Trial Moderator", warn: "Trial Moderator", say: "Trial Moderator", bridge: "Trial Moderator", mute: "Trial Moderator", unmute: "Trial Moderator", notify: "Trial Moderator",
   ban: "Moderator", teleport: "Moderator", freeze: "Moderator", unfreeze: "Moderator", heal: "Moderator", respawn: "Moderator",
   announce: "Moderator", slowmode: "Moderator", countdown: "Moderator",
   unban: "Admin", speed: "Admin", jump: "Admin", fly: "Admin", god: "Admin", invisible: "Admin", give: "Admin", lock: "Admin", time: "Admin",
@@ -303,16 +303,19 @@ Deno.serve(async (req) => {
 
       if (sub === "live" && req.method === "GET") {
         const since = new Date(Date.now() - 30_000).toISOString();
-        const [servers, reports, flags, logs, staff] = await Promise.all([
+        const [servers, reports, flags, logs, staff, bridge] = await Promise.all([
           db.from("ah_servers").select("job_id, place_id, players, max_players, uptime, locked, version, last_seen, info").eq("game_id", gid).gte("last_seen", since).order("job_id"),
           db.from("ah_events").select("id, data, server, t").eq("game_id", gid).eq("kind", "report").eq("resolved", false).order("t", { ascending: false }).limit(50),
           db.from("ah_events").select("id, data, server, t").eq("game_id", gid).eq("kind", "detection").eq("resolved", false).order("t", { ascending: false }).limit(50),
           db.from("ah_logs").select("t, staff, action, target, detail, server, source").eq("game_id", gid).order("t", { ascending: false }).limit(40),
           db.from("ah_staff").select("roblox_id, username, role").eq("game_id", gid).order("role"),
+          db.from("ah_config").select("value").eq("key", `commands:${gid}`).maybeSingle(),
         ]);
+        let gameCommands: unknown[] = [];
+        try { gameCommands = bridge.data ? JSON.parse(bridge.data.value) : []; } catch { /* none */ }
         return json({
           game: { id: gid, name: game.name, universeId: game.universe_id, keyHint: game.key_hint, ownerId: game.owner_id },
-          role, servers: servers.data ?? [], reports: reports.data ?? [], flags: flags.data ?? [], logs: logs.data ?? [], staff: staff.data ?? [],
+          role, servers: servers.data ?? [], reports: reports.data ?? [], flags: flags.data ?? [], logs: logs.data ?? [], staff: staff.data ?? [], gameCommands,
         });
       }
 
@@ -393,6 +396,14 @@ Deno.serve(async (req) => {
         if (!need) return fail("That command can't be run from the website");
         if (power(role) < power(need)) return fail(`${name} needs ${need} or higher`, 403);
         const vals = typeof body.values === "object" && body.values ? body.values : {};
+        if (name === "bridge") {
+          // the game's own admin commands: check the role the game set for this one
+          const { data: b } = await db.from("ah_config").select("value").eq("key", `commands:${gid}`).maybeSingle();
+          let list: any[] = []; try { list = b ? JSON.parse(b.value) : []; } catch { /* none */ }
+          const def = list.find((c) => c.name === vals.cmd);
+          if (!def) return fail("Your game doesn't have that command");
+          if (power(role) < power(def.rank)) return fail(`${def.label} needs ${def.rank} or higher`, 403);
+        }
         if (name === "ban" && Number(vals.duration) < 0 && power(role) < power("Head Admin")) return fail("Only Head Admins and Owners can ban permanently", 403);
         const by = { userId: user.id, name: user.username, role };
         // which servers: one job id, every live server, or whichever server checks in first
