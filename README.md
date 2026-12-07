@@ -1,39 +1,30 @@
-# Flare Web (prototype)
+# Admin Hub by RUSHED
 
-A clickable prototype of a browser admin panel for Roblox games, styled after Exe 6, made to pitch to Flare Studios.
+A browser admin panel for Roblox games. Kick, ban and watch every server from your phone or PC, catch exploiters, read and reply to chat, and keep your staff team in one place.
 
 **Website:** https://fatalquackers.github.io/flare-web-panel/
 
 **Live demo:** https://fatalquackers.github.io/flare-web-panel/demo/
 
-It shows two ways a game could connect:
+It connects to a game in one of two ways (switch between them with the plug menu in the demo):
 
-- **Exe 7 or Exe 6**: turned on from Exe's Apps in one click. Web actions run as normal Exe commands, using Exe roles and custom commands.
-- **Bridge + custom panel**: a small module goes into any game, and an adapter connects it to the game's own admin panel.
+- **Admin Hub module**: our own in-game module, with chat commands like `;kick`, that connects every server to the web panel.
+- **Bridge + your own panel**: a small module and adapter that connects the admin panel a game already uses.
 
-Switch between them with the plug menu at the top of the demo.
+## What you can try in the demo
 
-## What you can try
-
-- **Onboarding** in the Exe 6 onboarding style: sign in, pick a game, choose the connection, one-click install, pick an accent color
-- **Home**: live stats, player count chart, quick command buttons, reports, recent activity, staff online
-- **Servers**: every player is a dot; open a server to message, lock, slow mode, countdown or shut it down
-- **People**: search everyone who has played, filter (online, reported, banned, warned, new accounts), or look up any Roblox username
-- **Player profiles** like Exe 6's player card: playtime, account age, visits, kick, ban, notify, warn, teleport, spectate, ban history, warning history, chat history, staff notes, share to Team Connect
-- **Bans** with Roblox Ban API options: duration, reason, moderator note, evidence, alt accounts, whole experience; bulk revoke up to 50
-- **Commands**: 29 command buttons with Player, Slider, Text, Choice and Server parameters; star favorites to pin them on Home
-- **Command bar**: press Ctrl K (or /) and type, for example "kick turbo"
-- **Custom commands** builder
-- **Live map**: a top-down map of each server with every player moving live; flagged players pulse red
-- **Spectate**: follow one player on the map with live speed, height, what they're holding and their chat
-- **Anti-exploit**: flags speed, fly, teleport and noclip, with confidence, a movement trail, adjustable limits and optional auto-kick
-- **Live chat**: every message from every server as it's sent, with rule-breaking words highlighted
-- **Analytics**: players over time, busiest hours, players who come back, server ping and moderation activity
-- **Discord**: post reports, exploit flags, bans and shutdowns to a channel, and run `/flare` commands from Discord
-- **Announcements**: banner, notification or countdown, now or scheduled
-- **Activities**: searchable log of every staff action
-- **Team Connect**: staff chat across servers, with shareable player cards
-- **Customize**: accent color, theme, density, panel name, roles and permissions, who can use each command
+- **Onboarding**: sign in, pick a game, choose the connection, one-click install, pick a colour
+- **Home**: live stats, player chart, quick commands, reports, activity, staff online, anti-exploit and chat
+- **Servers** and **Live map**: every player as a dot, or moving live on a top-down map
+- **Spectate**: follow one player with live speed, height, what they're holding and their chat
+- **People** and **player profiles**: search anyone, then kick, ban, warn, teleport, view history, chat and notes
+- **Bans** with Roblox Ban API options: duration, reason, notes, evidence, alt accounts; bulk revoke up to 50
+- **Anti-exploit**: speed, fly, teleport and noclip flags with confidence, adjustable limits and optional auto-kick
+- **Live chat**: every server's chat as it's sent, with rule-breaking words highlighted; talk in a server or reply to players
+- **Commands**: command buttons with player, slider, text, choice and server options; Ctrl K command bar; custom commands
+- **Announcements**, **Activities**, **Team Connect**, **Analytics**
+- **Discord**: alerts to a channel and `/hub` slash commands
+- **Customize**: colour, light or dark mode, density, panel name, roles and permissions, who can use each command
 
 Everything runs on sample data in the browser. Nothing is connected to Roblox. Settings are saved in your browser.
 
@@ -41,9 +32,10 @@ Everything runs on sample data in the browser. Nothing is connected to Roblox. S
 
 Website (repo root): `index.html`, `site.css`, `site.js`. The demo app is in `demo/`:
 
+- `demo/index.html`: page structure
+- `demo/styles.css`: look and layout, light and dark, including mobile
+- `demo/data.js`: sample players, servers, bans, reports and the command list
+- `demo/app.js`: views, player card, command runner, command bar, onboarding and the live simulation
+- `demo/lucide.min.js`: icon library ([Lucide](https://lucide.dev), ISC license)
 
-- `index.html`: page structure
-- `styles.css`: Exe 6 style look and layout, including mobile
-- `data.js`: sample players, servers, bans, reports and the command list
-- `app.js`: views, player card, command runner, command bar, onboarding and the live simulation
-- `lucide.min.js`: icon library ([Lucide](https://lucide.dev), ISC license)
+Roblox is a trademark of Roblox Corporation. Admin Hub isn't affiliated with or endorsed by Roblox.

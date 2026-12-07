@@ -1,4 +1,4 @@
-/* Sample data for the Flare Web prototype. Generated in the browser with a fixed seed. */
+/* Sample data for the Admin Hub prototype. Generated in the browser with a fixed seed. */
 window.FWP = (() => {
   "use strict";
   let seed = 11;
@@ -46,7 +46,7 @@ window.FWP = (() => {
 
   const staff = [
     { name: "GameOwner", rank: "Owner", look: look(), online: false, added: now() - 300 * DAY },
-    { name: "DemoAdmin", rank: "Head Admin", look: { bg: "#2f45ff", skin: "#ffd65a", hair: "#1d1d1f", shirt: "#f2f3f5", hat: false }, online: true, me: true, added: now() - 120 * DAY },
+    { name: "DemoAdmin", rank: "Head Admin", look: { bg: "#6c47ff", skin: "#ffd65a", hair: "#1d1d1f", shirt: "#f2f3f5", hat: false }, online: true, me: true, added: now() - 120 * DAY },
     { name: "BuilderBen", rank: "Admin", look: look(), online: true, added: now() - 80 * DAY },
     { name: "NightShiftMod", rank: "Moderator", look: look(), online: true, added: now() - 40 * DAY },
     { name: "HelperHannah", rank: "Moderator", look: look(), online: true, added: now() - 18 * DAY },
@@ -155,7 +155,7 @@ window.FWP = (() => {
     ["GameOwner", "Announce", "New island: Moonfall is open", 300, "fa"],
   ].forEach(([who, action, detail, m, game]) => {
     const target = ["Announce", "Shutdown"].includes(action) ? "" : username();
-    audit.push({ t: now() - m * MIN, staff: who, action, target, detail, server: pick(servers[game]).name, via: "Exe 6", game });
+    audit.push({ t: now() - m * MIN, staff: who, action, target, detail, server: pick(servers[game]).name, via: "Admin Hub module", game });
   });
 
   // ---------- Team Connect ----------

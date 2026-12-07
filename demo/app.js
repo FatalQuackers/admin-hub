@@ -1,4 +1,4 @@
-/* Flare Web prototype (Exe 6 style). Everything runs on sample data in the browser. */
+/* Admin Hub by RUSHED: prototype. Everything runs on sample data in the browser. */
 (() => {
   "use strict";
   const D = window.FWP;
@@ -27,20 +27,21 @@
 
   // ---------- settings (saved in this browser) ----------
   const defaults = {
-    onboarded: false, accent: "#2f45ff", theme: "dark", density: "comfortable", game: "pd", edition: "exe6",
+    onboarded: false, accent: "#6c47ff", theme: "light", density: "comfortable", game: "pd", edition: "hub",
     favorites: ["kick", "ban", "warn", "announce", "teleport", "speed", "freeze", "countdown"],
-    custom: [], overrides: {}, perms: null, panelName: "Flare Web", notifyReports: true, showDots: true,
+    custom: [], overrides: {}, perms: null, panelName: "Admin Hub", notifyReports: true, showDots: true,
   };
   let S = { ...defaults };
-  try { S = { ...defaults, ...JSON.parse(localStorage.getItem("fwp2") || "{}") }; } catch { /* storage unavailable */ }
+  try { S = { ...defaults, ...JSON.parse(localStorage.getItem("adminhub1") || "{}") }; } catch { /* storage unavailable */ }
   if (!S.perms) S.perms = JSON.parse(JSON.stringify(D.defaultPerms));
-  if (S.panelName === "Flare Web Panel") S.panelName = "Flare Web";
-  const save = () => { try { localStorage.setItem("fwp2", JSON.stringify(S)); } catch { /* storage unavailable */ } };
+  if (!["hub", "bridge"].includes(S.edition)) S.edition = "hub";
+  if (!["light", "dark"].includes(S.theme)) S.theme = "light";
+  const save = () => { try { localStorage.setItem("adminhub1", JSON.stringify(S)); } catch { /* storage unavailable */ } };
 
   const ME = D.staffBy("DemoAdmin");
-  const editions = { exe7: "Exe 7", exe6: "Exe 6", bridge: "Bridge" };
-  const edLong = { exe7: "Exe 7", exe6: "Exe 6", bridge: "Bridge + custom panel" };
-  const viaLine = () => (S.edition === "bridge" ? "Sent to the Bridge module; your adapter ran it in your own panel." : `Ran as an ${editions[S.edition]} command with your ${editions[S.edition]} role.`);
+  const editions = { hub: "Admin Hub module", bridge: "Bridge" };
+  const edLong = { hub: "Admin Hub module", bridge: "Bridge + your own panel" };
+  const viaLine = () => (S.edition === "bridge" ? "Sent to the Bridge module; your adapter ran it in your own panel." : "Ran in game by the Admin Hub module, using your role.");
 
   function applyLook() {
     const r = document.documentElement;
@@ -51,7 +52,7 @@
     r.style.setProperty("--accent-ink", lum > 0.62 ? "#111" : "#fff");
     r.dataset.theme = S.theme;
     r.dataset.density = S.density;
-    $("#panel-name").textContent = S.panelName || "Flare Web";
+    $("#panel-name").textContent = S.panelName || "Admin Hub";
   }
 
   // ---------- data access ----------
@@ -172,7 +173,7 @@
   }
   const head = (title, sub, opts = {}) => `<div class="modal-head">${opts.back ? `<button class="icon-btn" data-back aria-label="Back">${ic("chevron-left")}</button>` : ""}${opts.lead || ""}<div class="grow"><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ""}</div><button class="icon-btn" data-close aria-label="Close">${ic("x")}</button></div>`;
 
-  // ---------- player card (Exe 6 style) ----------
+  // ---------- player card ----------
   function openPlayer(id, page = "main", prefill = null) {
     const st = { id, page, dur: "1 day", alts: false, universe: true, prefill };
     const render = {
@@ -327,7 +328,7 @@
     return `${head(`${esc(c.name)}`, `${esc(c.desc)}. Needs ${esc(cmdRank(c))} or higher.`, { lead: `<span class="qi">${ic(c.icon)}</span>` })}
       <form class="modal-body" id="rform">
         ${c.params.length ? c.params.map((prm, i) => paramHtml(prm, i, st)).join("") : `<p class="muted">This command has no options.</p>`}
-        <div class="info-row plain">${ic(S.edition === "bridge" ? "puzzle" : "plug")}<span class="muted">${S.edition === "bridge" ? `Runs through your adapter${c.runs ? ` as "${esc(c.runs)}"` : ""}.` : `Runs as ${editions[S.edition]} command <b>${esc(c.runs || c.id)}</b>.`}</span></div>
+        <div class="info-row plain">${ic(S.edition === "bridge" ? "puzzle" : "plug")}<span class="muted">${S.edition === "bridge" ? `Runs through your adapter${c.runs ? ` as "${esc(c.runs)}"` : ""}.` : `Runs in game as <b>;${esc(c.runs || c.id)}</b>, so it works the same in chat.`}</span></div>
         <div class="modal-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-accent" type="submit" ${locked ? "disabled" : ""}>${ic(locked ? "lock" : "play")}${locked ? `Needs ${esc(cmdRank(c))}` : `Run ${esc(c.name)}`}</button></div>
       </form>`;
   }
@@ -602,11 +603,11 @@
       </section>
       <section class="tile span-5" id="home-staff">
         <div class="tile-head"><h3>${ic("users-round")}Staff online</h3><a class="btn btn-sm btn-ghost" href="#team">Team Connect</a></div>
-        <div class="list">${staffOn.map((s) => { const sv = servers().find((x) => x.staff.includes(s.name)); return `<div class="row-item">${av(s.look)}<div class="grow"><b>${esc(s.name)}${s.me ? " (you)" : ""}</b><span class="sub">${sv ? `In ${esc(sv.name)}` : s.me ? "On Flare Web" : "In another game"}</span></div><span class="pill ${s.me ? "pill-accent" : ""}">${esc(s.rank)}</span></div>`; }).join("")}</div>
+        <div class="list">${staffOn.map((s) => { const sv = servers().find((x) => x.staff.includes(s.name)); return `<div class="row-item">${av(s.look)}<div class="grow"><b>${esc(s.name)}${s.me ? " (you)" : ""}</b><span class="sub">${sv ? `In ${esc(sv.name)}` : s.me ? "On the web panel" : "In another game"}</span></div><span class="pill ${s.me ? "pill-accent" : ""}">${esc(s.rank)}</span></div>`; }).join("")}</div>
       </section>
       <section class="tile span-7">
         <div class="tile-head"><h3>${ic("shield-alert")}Anti-exploit</h3><a class="btn btn-sm btn-ghost" href="#detections">Review</a></div>
-        ${openDets().length ? `<div class="list">${openDets().slice(0, 3).map((d) => { const p = P(d.player); return `<div class="row-item"><button class="who-btn grow" data-player="${p.id}">${av(p.look)}<div><b>${esc(p.display)} <span class="pill pill-bad" style="margin-left:4px">${detTypes[d.type].label}</span></b><span class="sub">${esc(d.value)}, ${d.conf}% sure, ${ago(d.t)}</span></div></button>${p.server ? `<button class="btn btn-sm" data-run="spectate" data-pl="${p.id}">${ic("eye")}Watch</button>` : ""}</div>`; }).join("")}</div>` : empty("shield-check", "No flags", "Flare Web is watching every server.")}
+        ${openDets().length ? `<div class="list">${openDets().slice(0, 3).map((d) => { const p = P(d.player); return `<div class="row-item"><button class="who-btn grow" data-player="${p.id}">${av(p.look)}<div><b>${esc(p.display)} <span class="pill pill-bad" style="margin-left:4px">${detTypes[d.type].label}</span></b><span class="sub">${esc(d.value)}, ${d.conf}% sure, ${ago(d.t)}</span></div></button>${p.server ? `<button class="btn btn-sm" data-run="spectate" data-pl="${p.id}">${ic("eye")}Watch</button>` : ""}</div>`; }).join("")}</div>` : empty("shield-check", "No flags", "Admin Hub is watching every server.")}
       </section>
       <section class="tile span-5">
         <div class="tile-head"><h3>${ic("messages-square")}Live chat</h3><a class="btn btn-sm btn-ghost" href="#chat">Open</a></div>
@@ -689,7 +690,7 @@
   views.commands = () => {
     const list = allCommands().filter((c) => cmdOn(c) && match(c, cmdState.q));
     const groups = [...D.categories, { id: "Custom", icon: "sparkles" }];
-    view.innerHTML = `${viewHead("Commands", `Every ${editions[S.edition]} command as a button. Star the ones you use most to pin them on Home. Press Ctrl K anywhere to run one by typing.`, `<button class="btn btn-accent" id="newcmd">${ic("plus")}Custom command</button>`)}
+    view.innerHTML = `${viewHead("Commands", `Every command as a button. Star the ones you use most to pin them on Home. Press Ctrl K anywhere to run one by typing.`, `<button class="btn btn-accent" id="newcmd">${ic("plus")}Custom command</button>`)}
       <div class="toolbar"><div class="search">${ic("search")}<input type="search" id="cq" placeholder="Search commands" value="${esc(cmdState.q)}" autocomplete="off" aria-label="Search commands"></div></div>
       <div id="cgroups">${groups.map((g) => {
         const cs = list.filter((c) => (g.id === "Custom" ? c.custom : !c.custom && c.cat === g.id));
@@ -807,14 +808,14 @@
   }
 
   views.customize = () => {
-    const swatches = ["#2f45ff", "#7c4dff", "#e5484d", "#ff7a1a", "#f5b640", "#30a46c", "#12a5c7", "#e93d82", "#f2f3f5"];
+    const swatches = ["#6c47ff", "#ff3d5e", "#ff8a00", "#ffb800", "#12b886", "#00a3ff", "#e64bd1", "#161827"];
     const ranksDesc = D.ranks.slice().reverse();
-    const fromExe = S.edition !== "bridge";
+    const fromHub = S.edition !== "bridge";
     view.innerHTML = `${viewHead("Customize", "Make the panel yours. Changes save in this browser and apply instantly.")}
       <div class="bento">
         <section class="tile span-6"><div class="tile-head"><h3>${ic("palette")}Appearance</h3></div>
           <div class="field"><span class="lbl">Accent color</span><div class="swatches">${swatches.map((c) => `<button class="swatch" style="background:${c}" data-acc="${c}" aria-label="Accent ${c}" aria-pressed="${S.accent.toLowerCase() === c}"></button>`).join("")}<input type="color" class="swatch-custom" id="accc" value="${S.accent}" aria-label="Custom accent color"></div></div>
-          <div class="field"><span class="lbl">Theme</span><div class="seg" role="group"><button data-theme-set="dark" aria-pressed="${S.theme === "dark"}">Dark</button><button data-theme-set="midnight" aria-pressed="${S.theme === "midnight"}">Midnight</button></div></div>
+          <div class="field"><span class="lbl">Theme</span><div class="seg" role="group"><button data-theme-set="light" aria-pressed="${S.theme === "light"}">${ic("sun")}Light</button><button data-theme-set="dark" aria-pressed="${S.theme === "dark"}">${ic("moon")}Dark</button></div></div>
           <div class="field"><span class="lbl">Density</span><div class="seg" role="group"><button data-dens="comfortable" aria-pressed="${S.density === "comfortable"}">Comfortable</button><button data-dens="compact" aria-pressed="${S.density === "compact"}">Compact</button></div></div>
           <div class="field"><label for="pname">Panel name</label><input class="input" id="pname" value="${esc(S.panelName)}" maxlength="28" autocomplete="off"><small>Shown in the sidebar, for example your game or group name.</small></div>
           <div class="preview-card"><span class="muted" style="font-size:12.5px;width:100%">Preview</span><button class="btn btn-accent btn-sm">${ic("ban")}Ban</button><span class="pill pill-accent">Head Admin</span><label class="switch"><input type="checkbox" checked aria-label="Preview switch"><span></span></label><span class="qi">${ic("zap")}</span></div>
@@ -825,11 +826,11 @@
           <div class="set-row"><div><b>Replay onboarding</b><span class="sub muted">Walk through setup again.</span></div><button class="btn btn-sm" id="replay">${ic("play")}Replay</button></div>
           <div class="set-row"><div><b>Reset demo</b><span class="sub muted">Clear your customizations in this browser.</span></div><button class="btn btn-sm btn-danger" id="reset">${ic("rotate-ccw")}Reset</button></div>
         </section>
-        <section class="tile span-12"><div class="tile-head"><h3>${ic("key-round")}Roles and permissions</h3>${fromExe ? `<span class="pill pill-accent">${ic("refresh-cw")}Synced with ${editions[S.edition]} roles</span>` : ""}</div>
+        <section class="tile span-12"><div class="tile-head"><h3>${ic("key-round")}Roles and permissions</h3>${fromHub ? `<span class="pill pill-accent">${ic("refresh-cw")}Synced with in-game roles</span>` : ""}</div>
           <div class="table-wrap" style="border:0;background:transparent"><table class="perm-table"><thead><tr><th>Permission</th>${ranksDesc.map((r) => `<th>${esc(r)}</th>`).join("")}</tr></thead><tbody>
             ${D.permissions.map((pm) => `<tr><td>${esc(pm.label)}</td>${ranksDesc.map((r) => `<td><input type="checkbox" data-perm="${pm.id}" data-rank="${esc(r)}" ${(S.perms[r] || []).includes(pm.id) ? "checked" : ""} ${r === "Owner" || !hasPerm("staff") ? "disabled" : ""} aria-label="${esc(r)}: ${esc(pm.label)}"></td>`).join("")}</tr>`).join("")}
           </tbody></table></div>
-          <p class="faint" style="font-size:12.5px">${fromExe ? `Changes here update the roles in ${editions[S.edition]}, so in-game and web permissions always match.` : "The Bridge also asks your own panel for each staff member's rank before running anything."}</p>
+          <p class="faint" style="font-size:12.5px">${fromHub ? `Changes here update the roles in your game too, so in-game and web permissions always match.` : "The Bridge also asks your own panel for each staff member's rank before running anything."}</p>
         </section>
         <section class="tile span-7"><div class="tile-head"><h3>${ic("terminal")}Commands</h3><span class="muted" style="font-size:12.5px">Who can use each one</span></div>
           <div class="table-wrap" style="border:0;background:transparent;max-height:420px;overflow-y:auto"><table><thead><tr><th>Command</th><th>Minimum role</th><th class="right">On</th></tr></thead><tbody>
@@ -837,20 +838,20 @@
           </tbody></table></div>
         </section>
         <section class="tile span-5"><div class="tile-head"><h3>${ic("sparkles")}Custom commands</h3><button class="btn btn-sm btn-accent" id="newcmd2">${ic("plus")}New</button></div>
-          <p class="muted">Build your own command buttons with Player, Slider, Text and Choice parameters, like ${S.edition === "bridge" ? "your adapter actions" : `Exe 6 custom commands`}.</p>
+          <p class="muted">Build your own command buttons with Player, Slider, Text and Choice parameters, that also work as chat commands in game.</p>
           <div class="list">${allCommands().filter((c) => c.custom).map((c) => `<div class="row-item"><span class="qi">${ic(c.icon)}</span><div class="grow"><b>${esc(c.name)}</b><span class="sub">${c.params.map((x) => x.type).join(", ") || "No parameters"}, runs "${esc(c.runs || c.id)}"</span></div>${S.custom.includes(c) ? `<button class="icon-btn" data-delcmd="${c.id}" aria-label="Delete ${esc(c.name)}">${ic("trash-2")}</button>` : ""}</div>`).join("")}</div>
         </section>
       </div>`;
     const setAccent = (c) => { S.accent = c; save(); applyLook(); $$("[data-acc]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.acc === c.toLowerCase())); };
     $$("[data-acc]").forEach((b) => (b.onclick = () => { setAccent(b.dataset.acc); $("#accc").value = b.dataset.acc; }));
     $("#accc").oninput = (e) => setAccent(e.target.value);
-    $$("[data-theme-set]").forEach((b) => (b.onclick = () => { S.theme = b.dataset.themeSet; save(); applyLook(); render(); }));
+    $$("[data-theme-set]").forEach((b) => (b.onclick = () => { S.theme = b.dataset.themeSet; save(); applyLook(); syncThemeBtn(); render(); }));
     $$("[data-dens]").forEach((b) => (b.onclick = () => { S.density = b.dataset.dens; save(); applyLook(); render(); }));
     $("#pname").oninput = (e) => { S.panelName = e.target.value; save(); applyLook(); };
     $("#optrep").onchange = (e) => { S.notifyReports = e.target.checked; save(); };
     $("#optdots").onchange = (e) => { S.showDots = e.target.checked; save(); };
     $("#replay").onclick = () => startOnboarding();
-    $("#reset").onclick = () => confirmBox("Reset the demo?", "Your accent, roles, quick commands and custom commands go back to the defaults.", "Reset", () => { try { localStorage.removeItem("fwp2"); } catch { /* ignore */ } location.hash = ""; location.reload(); });
+    $("#reset").onclick = () => confirmBox("Reset the demo?", "Your accent, roles, quick commands and custom commands go back to the defaults.", "Reset", () => { try { localStorage.removeItem("adminhub1"); } catch { /* ignore */ } location.hash = ""; location.reload(); });
     $$("[data-perm]").forEach((c) => (c.onchange = () => { const list = S.perms[c.dataset.rank]; const i = list.indexOf(c.dataset.perm); if (c.checked && i < 0) list.push(c.dataset.perm); if (!c.checked && i >= 0) list.splice(i, 1); save(); log("Role change", "", `${c.dataset.rank}: ${c.checked ? "can" : "can't"} ${D.permissions.find((p) => p.id === c.dataset.perm).label.toLowerCase()}`, ""); toast(`${c.dataset.rank} updated`, S.edition === "bridge" ? "Saved for this game." : `Synced to ${editions[S.edition]} roles.`, "key-round"); }));
     $$("[data-crank]").forEach((s) => (s.onchange = () => { S.overrides[s.dataset.crank] = { ...S.overrides[s.dataset.crank], rank: s.value }; save(); toast(`${cmdById(s.dataset.crank).name} now needs ${s.value}`, "", "shield"); }));
     $$("[data-con]").forEach((s) => (s.onchange = () => { S.overrides[s.dataset.con] = { ...S.overrides[s.dataset.con], enabled: s.checked }; save(); }));
@@ -864,7 +865,7 @@
     openModal({
       html: () => `${head("New custom command", "It shows up as a button on Commands and in Ctrl K")}<form class="modal-body" id="bf">
         <div class="two"><div class="field"><label for="bn">Name</label><input class="input" id="bn" value="${esc(st.name)}" placeholder="Give pet" autocomplete="off" autofocus></div>
-        <div class="field"><label for="br">Runs</label><input class="input" id="br" value="${esc(st.runs)}" placeholder="${S.edition === "bridge" ? "givePet (adapter action)" : "GivePet (Exe custom command)"}" autocomplete="off"></div></div>
+        <div class="field"><label for="br">Runs</label><input class="input" id="br" value="${esc(st.runs)}" placeholder="${S.edition === "bridge" ? "givePet (adapter action)" : "GivePet (in-game command)"}" autocomplete="off"></div></div>
         <div class="field"><label for="bd">Description</label><input class="input" id="bd" value="${esc(st.desc)}" placeholder="Give a pet to players" autocomplete="off"></div>
         <div class="field"><span class="lbl">Icon</span><div class="icon-grid">${icons.map((i) => `<button type="button" data-bi="${i}" aria-pressed="${st.icon === i}" aria-label="${i}">${ic(i)}</button>`).join("")}</div></div>
         <div class="field"><span class="lbl">Parameters</span>
@@ -892,8 +893,8 @@
   }
 
   views.connection = () => {
-    const e = S.edition, exe = e !== "bridge";
-    view.innerHTML = `${viewHead("Game connection", `How ${esc(game().name)} talks to the web panel. Switch the plug menu at the top to compare Exe 7, Exe 6 and the Bridge.`)}
+    const e = S.edition, hub = e !== "bridge";
+    view.innerHTML = `${viewHead("Game connection", `How ${esc(game().name)} talks to Admin Hub. Switch the plug menu at the top to compare the Admin Hub module and the Bridge.`)}
       <div class="bento">
         <section class="tile span-12"><div class="stat-row">
           <div class="stat"><small>Status</small><b style="font-size:18px;display:flex;align-items:center;gap:8px"><span class="live-dot"></span>Connected</b></div>
@@ -901,30 +902,30 @@
           <div class="stat"><small>Command delivery</small><b style="font-size:18px">Under 1 second</b></div>
           <div class="stat"><small>Through</small><b style="font-size:18px">${esc(edLong[e])}</b></div>
         </div></section>
-        <section class="tile span-6"><div class="tile-head"><h3>${ic("list-checks")}${exe ? `Setup with ${editions[e]}` : "Setup with the Bridge module"}</h3></div>
-          <ol class="steps">${exe ? `
-            <li><div><b>Open ${editions[e]} in Studio</b><br><span class="muted">Click the ${editions[e]} plugin. On the floating panel, choose Apps.</span></div></li>
-            <li><div><b>Turn on Flare Web</b><br><span class="muted">One click. It checks you own the game, then adds the web panel to your ${editions[e]} install.</span></div></li>
-            <li><div><b>Publish the game</b><br><span class="muted">New servers connect on their own. Your ${editions[e]} roles show up under Customize.</span></div></li>` : `
+        <section class="tile span-6"><div class="tile-head"><h3>${ic("list-checks")}${hub ? "Setup with the Admin Hub module" : "Setup with the Bridge"}</h3></div>
+          <ol class="steps">${hub ? `
+            <li><div><b>Get the Admin Hub module</b><br><span class="muted">Add it from the Creator Store and drop it into ServerScriptService.</span></div></li>
+            <li><div><b>Paste your game key</b><br><span class="muted">Open its Settings script and paste the key below. Pick your group to set roles automatically.</span></div></li>
+            <li><div><b>Publish the game</b><br><span class="muted">New servers connect on their own. Commands work in chat with ; and here on the web.</span></div></li>` : `
             <li><div><b>Insert the Bridge module</b><br><span class="muted">Drop it into ServerScriptService. It works like a plugin and doesn't change your game.</span></div></li>
             <li><div><b>Fill in the adapter</b><br><span class="muted">Tell the Bridge which function in your own panel handles each command, like the example.</span></div></li>
             <li><div><b>Paste your game key and publish</b><br><span class="muted">New servers connect on their own. Commands you don't map stay hidden on the website.</span></div></li>`}</ol>
-          <div class="field"><span class="lbl">Game key</span><div class="btn-row" style="flex-wrap:nowrap"><input class="input" id="gkey" value="fwp_live_••••••••••••7Q2a" readonly aria-label="Game key"><button class="btn" id="copyk">${ic("copy")}Copy</button><button class="btn" id="regen">${ic("refresh-cw")}New key</button></div><small>Keep this secret. Anyone with it can send commands to your servers.</small></div>
+          <div class="field"><span class="lbl">Game key</span><div class="btn-row" style="flex-wrap:nowrap"><input class="input" id="gkey" value="ah_live_••••••••••••7Q2a" readonly aria-label="Game key"><button class="btn" id="copyk">${ic("copy")}Copy</button><button class="btn" id="regen">${ic("refresh-cw")}New key</button></div><small>Keep this secret. Anyone with it can send commands to your servers.</small></div>
         </section>
-        <section class="tile span-6"><div class="tile-head"><h3>${ic("code-xml")}${exe ? `${editions[e]} settings` : "Adapter for your own panel"}</h3></div>
-          ${exe ? `<pre><span class="c">-- Added for you by ${editions[e]} Apps</span>
-FlareWeb = {
-  Enabled = <span class="k">true</span>,
-  GameKey = <span class="s">"fwp_live_••••••••"</span>,
-  UseExeRoles = <span class="k">true</span>,
-  ShareCustomCommands = <span class="k">true</span>,
-}</pre><p class="muted">Every web action runs as a normal ${editions[e]} command, so your roles, logs and custom commands keep working. Custom commands you make in ${editions[e]} appear as buttons here.</p>`
+        <section class="tile span-6"><div class="tile-head"><h3>${ic("code-xml")}${hub ? "Admin Hub settings" : "Adapter for your own panel"}</h3></div>
+          ${hub ? `<pre><span class="c">-- ServerScriptService > AdminHub > Settings</span>
+<span class="k">return</span> {
+  GameKey = <span class="s">"ah_live_••••••••"</span>,
+  ChatPrefix = <span class="s">";"</span>,
+  GroupId = <span class="s">1234567</span>,
+  RolesFromGroupRanks = <span class="k">true</span>,
+}</pre><p class="muted">The module gives your game in-game commands like ;kick and ;speed, and connects every server to the web panel. Custom commands you make here also work in chat.</p>`
           : `<pre><span class="c">-- Adapter for your own admin panel</span>
-<span class="k">local</span> Bridge = require(script.Parent.FlareBridge)
+<span class="k">local</span> Bridge = require(script.Parent.AdminHubBridge)
 <span class="k">local</span> MyPanel = require(script.Parent.MyAdmin)
 
 Bridge.setup({
-  gameKey = <span class="s">"fwp_live_••••••••"</span>,
+  gameKey = <span class="s">"ah_live_••••••••"</span>,
   getRank = <span class="k">function</span>(userId)
     <span class="k">return</span> MyPanel.getRank(userId)
   <span class="k">end</span>,
@@ -939,7 +940,7 @@ Bridge.setup({
 })</pre><p class="muted">The Bridge checks each staff member's rank in your game before running anything.</p>`}
         </section>
       </div>`;
-    $("#copyk").onclick = async () => { try { await navigator.clipboard.writeText("fwp_live_demo_key_7Q2a"); toast("Game key copied", "This is a demo key and won't connect anything.", "copy"); } catch { toast("Couldn't copy here", "Select the key and copy it yourself.", "info"); } };
+    $("#copyk").onclick = async () => { try { await navigator.clipboard.writeText("ah_live_demo_key_7Q2a"); toast("Game key copied", "This is a demo key and won't connect anything.", "copy"); } catch { toast("Couldn't copy here", "Select the key and copy it yourself.", "info"); } };
     $("#regen").onclick = () => confirmBox("Make a new game key?", "The old key stops working straight away. You'll need to paste the new one into your game and publish again.", "Make new key", () => { log("New game key", "", "", ""); toast("New game key made", "Paste it into your game and publish.", "key-round"); });
   };
 
@@ -948,7 +949,7 @@ Bridge.setup({
   };
 
   // =====================================================================
-  // New in Flare Web: live map + spectate, anti-exploit, live chat,
+  // Live map + spectate, anti-exploit, live chat,
   // analytics and Discord. All simulated from the sample data.
   // =====================================================================
   const F = { dets: [], feed: [], discord: [], did: 1, mid: 1 };
@@ -1092,9 +1093,9 @@ Bridge.setup({
     discordPost("exploits", `${detTypes[type].label} exploit: @${p.user}`, [value + ` (${limit})`, `Confidence ${d.conf}%`, `Server: ${serverById(p.server)?.name}`]);
     if (S.det.autoKick && d.conf >= S.det.autoKickConf) {
       const sv = removeFromServer(p);
-      p.history.unshift({ kind: "kick", title: "Kicked automatically", reason: detTypes[type].reason, by: "Flare Web", t: now() });
+      p.history.unshift({ kind: "kick", title: "Kicked automatically", reason: detTypes[type].reason, by: "Admin Hub", t: now() });
       d.status = "auto-kicked";
-      D.audit.unshift({ t: now(), staff: "Flare Web", action: "Auto-kick", target: p.user, detail: `${detTypes[type].label} exploit, ${d.conf}% sure`, server: sv?.name || "", via: "Anti-exploit", game: gameId });
+      D.audit.unshift({ t: now(), staff: "Admin Hub", action: "Auto-kick", target: p.user, detail: `${detTypes[type].label} exploit, ${d.conf}% sure`, server: sv?.name || "", via: "Anti-exploit", game: gameId });
     }
     return d;
   }
@@ -1111,7 +1112,7 @@ Bridge.setup({
     const open = openDets();
     const done = all.filter((d) => !open.includes(d)).slice(0, 10);
     const status = (d) => (P(d.player).banned ? "Banned" : d.status === "open" ? "Open" : d.status[0].toUpperCase() + d.status.slice(1));
-    view.innerHTML = `${viewHead("Anti-exploit", `Flare Web watches movement in every server of ${esc(game().name)} and flags players who move in ways the game doesn't allow.`)}
+    view.innerHTML = `${viewHead("Anti-exploit", `Admin Hub watches movement in every server of ${esc(game().name)} and flags players who move in ways the game doesn't allow.`)}
       <div class="bento">
         <section class="tile span-12"><div class="stat-row">
           <div class="stat"><small>Flags today</small><b>${all.length}</b></div>
@@ -1139,8 +1140,8 @@ Bridge.setup({
     const det = (el, k) => F.dets.find((d) => d.id === +el.dataset[k]);
     $$("[data-dspec]").forEach((b) => (b.onclick = () => openSpectate(det(b, "dspec").player)));
     $$("[data-dkick]").forEach((b) => (b.onclick = () => { const d = det(b, "dkick"), p = P(d.player); kick(p, detTypes[d.type].reason); d.status = "kicked"; p.cheat = null; toast(`Kicked @${p.user}`, viaLine()); refresh(); }));
-    $$("[data-dban]").forEach((b) => (b.onclick = () => { const d = det(b, "dban"); openPlayer(d.player, "ban", { reason: detTypes[d.type].reason, evidence: `Flare Web flag #${d.id}: ${d.value}` }); }));
-    $$("[data-ddis]").forEach((b) => (b.onclick = () => { const d = det(b, "ddis"); d.status = "dismissed"; P(d.player).cheat = null; log("Dismiss flag", P(d.player).user, `${detTypes[d.type].label}: not cheating`, ""); toast("Marked as not cheating", "Flare Web uses this to make fewer mistakes.", "check"); refresh(); }));
+    $$("[data-dban]").forEach((b) => (b.onclick = () => { const d = det(b, "dban"); openPlayer(d.player, "ban", { reason: detTypes[d.type].reason, evidence: `Admin Hub flag #${d.id}: ${d.value}` }); }));
+    $$("[data-ddis]").forEach((b) => (b.onclick = () => { const d = det(b, "ddis"); d.status = "dismissed"; P(d.player).cheat = null; log("Dismiss flag", P(d.player).user, `${detTypes[d.type].label}: not cheating`, ""); toast("Marked as not cheating", "Admin Hub uses this to make fewer mistakes.", "check"); refresh(); }));
     const units = { speed: "studs/s", fly: "seconds", teleport: "studs" };
     $$("[data-chk]").forEach((c) => (c.onchange = () => { S.det[c.dataset.chk].on = c.checked; save(); }));
     $$("[data-lim]").forEach((r) => (r.oninput = () => { S.det[r.dataset.lim].limit = +r.value; r.nextElementSibling.textContent = `${r.value} ${units[r.dataset.lim]}`; save(); }));
@@ -1323,19 +1324,19 @@ Bridge.setup({
     F.discord.unshift({ kind, title, lines, t: now() });
     if (F.discord.length > 20) F.discord.pop();
   }
-  const embed = (e) => `<div class="dc-embed ${e.kind}"><div class="dc-head"><span class="brand-mark"></span><b>Flare Web</b><span class="dc-app">APP</span><span class="faint">${timeStr(e.t)}</span></div><div class="t">${esc(e.title)}</div>${e.lines.map((l) => `<div class="l">${esc(l)}</div>`).join("")}</div>`;
+  const embed = (e) => `<div class="dc-embed ${e.kind}"><div class="dc-head"><span class="brand-mark"></span><b>Admin Hub</b><span class="dc-app">APP</span><span class="faint">${timeStr(e.t)}</span></div><div class="t">${esc(e.title)}</div>${e.lines.map((l) => `<div class="l">${esc(l)}</div>`).join("")}</div>`;
   views.integrations = () => {
     const d = S.discord;
-    view.innerHTML = `${viewHead("Integrations", "Connect Flare Web to the tools your team already uses.")}
+    view.innerHTML = `${viewHead("Integrations", "Connect Admin Hub to the tools your team already uses.")}
       <div class="bento">
         <section class="tile span-7"><div class="tile-head"><h3 style="gap:12px"><span class="dc-logo">${ic("bot")}</span>Discord</h3>${d.connected ? `<span class="pill pill-good">Connected</span>` : ""}</div>
           ${d.connected ? `
             <div class="info-row plain">${ic("hash")}<span class="muted">Posting to</span><b>${esc(d.channel)}</b><span class="muted">in ${esc(d.server)}</span><button class="btn btn-sm btn-ghost" id="dcoff" style="margin-left:auto">Disconnect</button></div>
             <div><span class="lbl" style="font-weight:600;font-size:13px">Post an alert when</span>
               ${[["reports", "A player reports someone"], ["exploits", "Anti-exploit flags a player"], ["bans", "Someone is banned"], ["shutdowns", "A server is shut down"]].map(([k, l]) => `<div class="set-row"><div><b>${l}</b></div><label class="switch"><input type="checkbox" data-dce="${k}" ${d.events[k] ? "checked" : ""} aria-label="${l}"><span></span></label></div>`).join("")}</div>
-            <div class="set-row"><div><b>Run commands from Discord</b><span class="sub muted">Staff use slash commands with their Flare Web role, for example <code>/flare ban user:TurboDuck12 length:1d</code></span></div><label class="switch"><input type="checkbox" id="dccmd" ${d.commands ? "checked" : ""} aria-label="Run commands from Discord"><span></span></label></div>
+            <div class="set-row"><div><b>Run commands from Discord</b><span class="sub muted">Staff use slash commands with their Admin Hub role, for example <code>/hub ban user:TurboDuck12 length:1d</code></span></div><label class="switch"><input type="checkbox" id="dccmd" ${d.commands ? "checked" : ""} aria-label="Run commands from Discord"><span></span></label></div>
             <div><button class="btn" id="dctest">${ic("send")}Send a test alert</button></div>`
-          : `<p class="muted">Get reports, exploit flags and bans posted to a Discord channel, and let staff run commands with <code>/flare</code> slash commands.</p>
+          : `<p class="muted">Get reports, exploit flags and bans posted to a Discord channel, and let staff run commands with <code>/hub</code> slash commands.</p>
             <div><button class="btn btn-accent" id="dcon">${ic("plug")}Connect Discord</button></div>`}
         </section>
         <section class="tile span-5"><div class="tile-head"><h3>${ic("bell")}Recent alerts</h3><span class="muted" style="font-size:12.5px">${esc(d.channel)}</span></div>
@@ -1347,15 +1348,15 @@ Bridge.setup({
         html: () => `${head("Connect Discord", "Demo: no real Discord account is used")}<form class="modal-body" id="dcf">
           <div class="field"><label for="dcs">Discord server</label><select class="input" id="dcs">${["Parcel Dash Staff", "Fishing Adventures HQ", "My Studio"].map((x) => `<option>${x}</option>`).join("")}</select></div>
           <div class="field"><label for="dcc">Channel for alerts</label><select class="input" id="dcc">${["#mod-alerts", "#staff-chat", "#logs"].map((x) => `<option>${x}</option>`).join("")}</select></div>
-          <p class="muted" style="font-size:13px">Flare Web's bot will be able to post messages and use slash commands in this server.</p>
+          <p class="muted" style="font-size:13px">Admin Hub's bot will be able to post messages and use slash commands in this server.</p>
           <div class="modal-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-accent">${ic("check")}Authorize</button></div></form>`,
         mount: (m) => { $("#dcf", m).onsubmit = (e) => { e.preventDefault(); d.connected = true; d.server = $("#dcs", m).value; d.channel = $("#dcc", m).value; save(); log("Connect Discord", "", `${d.server} ${d.channel}`, ""); closeModal(); toast("Discord connected", `Alerts will post to ${d.channel}.`, "bot"); render(); }; },
       });
     } else {
-      $("#dcoff").onclick = () => confirmBox("Disconnect Discord?", "Alerts stop and /flare commands stop working in your Discord server.", "Disconnect", () => { d.connected = false; save(); render(); });
+      $("#dcoff").onclick = () => confirmBox("Disconnect Discord?", "Alerts stop and /hub commands stop working in your Discord server.", "Disconnect", () => { d.connected = false; save(); render(); });
       $$("[data-dce]").forEach((c) => (c.onchange = () => { d.events[c.dataset.dce] = c.checked; save(); }));
       $("#dccmd").onchange = (e) => { d.commands = e.target.checked; save(); };
-      $("#dctest").onclick = () => { F.discord.unshift({ kind: "reports", title: "Test alert", lines: [`Flare Web is connected to ${d.channel}.`, `Game: ${game().name}`], t: now() }); toast("Test alert sent", `Check ${d.channel} in Discord.`, "send"); render(); };
+      $("#dctest").onclick = () => { F.discord.unshift({ kind: "reports", title: "Test alert", lines: [`Admin Hub is connected to ${d.channel}.`, `Game: ${game().name}`], t: now() }); toast("Test alert sent", `Check ${d.channel} in Discord.`, "send"); render(); };
     }
   };
 
@@ -1447,6 +1448,8 @@ Bridge.setup({
     if (e.key === "/" && !modalState && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !$("#app").hidden) { e.preventDefault(); openPalette(); }
   });
   $("#open-palette").onclick = openPalette;
+  $("#theme-toggle").onclick = () => { S.theme = S.theme === "dark" ? "light" : "dark"; save(); applyLook(); syncThemeBtn(); if (current() === "customize") render(); };
+  function syncThemeBtn() { const b = $("#theme-toggle"); b.innerHTML = ic(S.theme === "dark" ? "sun" : "moon"); b.setAttribute("aria-label", S.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"); paint(); }
   $("#mobile-search").onclick = openPalette;
 
   // ---------- live simulation ----------
@@ -1479,40 +1482,40 @@ Bridge.setup({
   function drawOb() {
     const total = 6;
     const sample = Object.values(D.players).find((p) => p.server && p.accountAge > 900) || P(1);
-    const logo = `<div class="ob-logo"><span class="brand-mark"></span>Flare Web</div>`;
+    const logo = `<div class="ob-logo"><span class="brand-mark"></span>Admin Hub<span class="ob-by">by RUSHED</span></div>`;
     const dots = `<div class="ob-dots" aria-hidden="true">${Array.from({ length: total + 1 }, (_, i) => `<i class="${i === ob.step ? "on" : ""}"></i>`).join("")}</div>`;
     const steps = [
-      () => ({ body: `${logo}<div class="ob-script">onboarding</div>
+      () => ({ body: `${logo}<h1 class="ob-title">Run your game from anywhere.</h1><p class="ob-sub">Set up takes about a minute.</p>
           <div class="ob-preview"><div class="pcard"><div class="pcard-head">${av(sample.look, "av-lg")}<div class="grow"><b>${esc(sample.display)}</b><span class="sub">@${esc(sample.user)}</span></div>${ic("x")}</div>
           <div class="ptiles"><div class="ptile"><small>Playtime</small><b>Just joined</b></div><div class="ptile"><small>Account age</small><b>${ageStr(sample.accountAge)}</b></div><div class="ptile"><small>Visits</small><b>${sample.visits}</b></div></div>
           <div class="alist"><div class="aitem">${ic("log-out")}Kick</div><div class="aitem">${ic("ban")}Ban</div></div></div></div>`,
         btn: "Get Started", fine: "Prototype with sample data. Nothing connects to Roblox." }),
       () => ({ body: `${logo}<h2 style="margin-top:28px">Sign in with Roblox</h2><p>Staff sign in with their Roblox account, so the panel never sees a password.</p>
           ${ob.signed ? `<div class="choice" aria-pressed="true" style="margin-top:12px"><span class="ico">${avatarSvg(ME.look)}</span><div><b>${esc(ME.name)}</b><span>Signed in. Head Admin in 2 games.</span></div></div>`
-          : `<button class="btn btn-pill" id="obsign" style="background:#fff;color:#111;margin-top:12px">${ic("square")}Sign in with Roblox</button>`}`,
+          : `<button class="btn btn-pill btn-roblox" id="obsign" style="margin-top:12px">${ic("square")}Sign in with Roblox</button>`}`,
         btn: "Continue", disabled: !ob.signed }),
       () => ({ body: `${logo}<h2 style="margin-top:28px">Pick a game</h2><p>Games you own or manage. You can switch any time.</p>
-          <div class="choice-list">${D.games.map((g, i) => `<button class="choice" data-obg="${g.id}" aria-pressed="${S.game === g.id}"><span class="ico" style="background:linear-gradient(135deg,${i ? "#12a5c7,#2f45ff" : "#ff7a1a,#e5484d"});font-weight:800">${g.name.split(" ").map((w) => w[0]).join("")}</span><div><b>${esc(g.name)}</b><span>${D.servers[g.id].length} live servers, ${g.version}</span></div></button>`).join("")}</div>`,
+          <div class="choice-list">${D.games.map((g, i) => `<button class="choice" data-obg="${g.id}" aria-pressed="${S.game === g.id}"><span class="ico" style="background:linear-gradient(135deg,${i ? "#00a3ff,#6c47ff" : "#ffb800,#ff3d5e"});font-weight:800">${g.name.split(" ").map((w) => w[0]).join("")}</span><div><b>${esc(g.name)}</b><span>${D.servers[g.id].length} live servers, ${g.version}</span></div></button>`).join("")}</div>`,
         btn: "Continue" }),
-      () => ({ body: `${logo}<h2 style="margin-top:28px">How does it connect?</h2><p>Use the admin panel you already have, or your own.</p>
-          <div class="choice-list">${[["exe7", "Exe 7", "Turn it on from Exe 7 Apps", "sparkles"], ["exe6", "Exe 6", "Turn it on from Exe 6 Apps", "hexagon"], ["bridge", "My own panel", "Add the Bridge module and an adapter", "puzzle"]].map(([k, l, s, i]) => `<button class="choice" data-obe="${k}" aria-pressed="${S.edition === k}"><span class="ico">${ic(i)}</span><div><b>${l}</b><span>${s}</span></div></button>`).join("")}</div>`,
+      () => ({ body: `${logo}<h2 style="margin-top:28px">How does it connect?</h2><p>Use our module, or keep the admin panel you already have.</p>
+          <div class="choice-list">${[["hub", "Admin Hub module", "In-game commands plus the web panel", "boxes"], ["bridge", "My own admin panel", "Keep your panel; the Bridge connects it", "puzzle"]].map(([k, l, s, i]) => `<button class="choice" data-obe="${k}" aria-pressed="${S.edition === k}"><span class="ico">${ic(i)}</span><div><b>${l}</b><span>${s}</span></div></button>`).join("")}</div>`,
         btn: "Continue" }),
       () => {
         const items = S.edition === "bridge"
           ? [`Checking you own ${game().name}`, "Adding the Bridge module to ServerScriptService", "Creating your adapter script", "Connecting live servers"]
-          : [`Checking you own ${game().name}`, `Finding ${editions[S.edition]} in your game`, `Turning on the web panel in ${editions[S.edition]}`, `Importing ${editions[S.edition]} roles and custom commands`, "Connecting live servers"];
+          : [`Checking you own ${game().name}`, "Adding the Admin Hub module to ServerScriptService", "Setting up roles from your group", "Connecting live servers"];
         const done = ob.install >= items.length;
-        return { body: `${logo}<h2 style="margin-top:28px">${done ? "Installed" : "Install with one click"}</h2><p>${done ? "Your game is connected." : `Adds Flare Web to ${esc(game().name)}.`}</p>
+        return { body: `${logo}<h2 style="margin-top:28px">${done ? "Installed" : "Install with one click"}</h2><p>${done ? "Your game is connected." : `Adds Admin Hub to ${esc(game().name)}.`}</p>
           <ul class="install-list">${items.map((t, i) => `<li class="${i < ob.install ? "done" : i === ob.install && ob.running ? "run" : ""} ${i === ob.install - 1 && ob.justTicked ? "just" : ""}"><span class="st">${i < ob.install ? ic("check") : ""}</span>${esc(t)}</li>`).join("")}</ul>`,
           btn: done ? "Continue" : ob.running ? "Installing..." : "Install", disabled: !!ob.running, install: !done };
       },
       () => ({ body: `${logo}<h2 style="margin-top:28px">Make it yours</h2><p>Pick an accent color. Change it later in Customize.</p>
-          <div class="swatches" style="justify-content:center">${["#2f45ff", "#7c4dff", "#e5484d", "#ff7a1a", "#f5b640", "#30a46c", "#12a5c7", "#e93d82"].map((c) => `<button class="swatch" style="background:${c};width:42px;height:42px" data-oba="${c}" aria-label="Accent ${c}" aria-pressed="${S.accent === c}"></button>`).join("")}</div>
+          <div class="swatches" style="justify-content:center">${["#6c47ff", "#ff3d5e", "#ff8a00", "#ffb800", "#12b886", "#00a3ff", "#e64bd1", "#161827"].map((c) => `<button class="swatch" style="background:${c};width:42px;height:42px" data-oba="${c}" aria-label="Accent ${c}" aria-pressed="${S.accent === c}"></button>`).join("")}</div>
           <div class="preview-card" style="justify-content:center;margin-top:8px"><button class="btn btn-accent">${ic("ban")}Ban</button><span class="pill pill-accent">Head Admin</span><span class="qi">${ic("zap")}</span></div>`,
         btn: "Continue" }),
-      () => ({ body: `${logo}<div class="ob-script" style="margin-top:20px">all set</div><p>Here's your setup.</p>
+      () => ({ body: `${logo}<h1 class="ob-title">You're all set.</h1><p class="ob-sub">Here's your setup.</p>
           <div class="choice-list"><div class="choice"><span class="ico">${ic("gamepad-2")}</span><div><b>${esc(game().name)}</b><span>${servers().length} live servers</span></div></div>
-          <div class="choice"><span class="ico">${ic("plug")}</span><div><b>${esc(edLong[S.edition])}</b><span>${S.edition === "bridge" ? "Adapter ready" : `${editions[S.edition]} roles imported`}</span></div></div>
+          <div class="choice"><span class="ico">${ic("plug")}</span><div><b>${esc(edLong[S.edition])}</b><span>${S.edition === "bridge" ? "Adapter ready" : "Roles set up from your group"}</span></div></div>
           <div class="choice"><span class="ico" style="background:var(--accent)"></span><div><b>Accent color</b><span>${esc(S.accent)}</span></div></div></div>`,
         btn: "Open panel" }),
     ];
@@ -1564,7 +1567,7 @@ Bridge.setup({
   $("#game-select").value = S.game;
   $("#game-select").onchange = (e) => { S.game = e.target.value; save(); closeModal(); render(); };
   $("#edition-select").value = S.edition;
-  $("#edition-select").onchange = (e) => { S.edition = e.target.value; save(); toast(`Now connected through ${edLong[S.edition]}`, S.edition === "bridge" ? "Commands go to the Bridge and your adapter." : `Commands run as ${editions[S.edition]} commands with ${editions[S.edition]} roles.`, "plug"); render(); };
-  applyLook();
+  $("#edition-select").onchange = (e) => { S.edition = e.target.value; save(); toast(`Now connected through ${edLong[S.edition]}`, S.edition === "bridge" ? "Commands go to the Bridge and your adapter." : "Commands run in game through the Admin Hub module.", "plug"); render(); };
+  applyLook(); syncThemeBtn();
   if (S.onboarded) { $("#app").hidden = false; render(); } else startOnboarding();
 })();

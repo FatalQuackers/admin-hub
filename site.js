@@ -29,7 +29,7 @@
   const roofs = [[20, 18, 90, 70], [128, 22, 70, 60], [216, 16, 100, 74], [334, 20, 76, 66], [428, 18, 72, 72], [20, 118, 80, 80], [118, 124, 96, 70], [232, 120, 70, 80], [320, 126, 94, 68], [432, 120, 68, 78]];
   const pt = () => { const r = roofs[rand(0, roofs.length - 1)]; return [r[0] + 8 + Math.random() * (r[2] - 16), r[1] + 8 + Math.random() * (r[3] - 16)]; };
   const dots = Array.from({ length: 16 }, (_, i) => ({ p: pt(), flag: i === 3, staff: i === 9 }));
-  g.innerHTML = dots.map((d) => `<g class="mdot" style="transform:translate(${d.p[0]}px,${d.p[1]}px)">${d.flag ? `<circle r="9" fill="none" stroke="#ff5a5f" stroke-width="2" opacity=".6"/>` : ""}<circle r="5.5" fill="${d.flag ? "#ff5a5f" : d.staff ? "#2f45ff" : "#d6d9e0"}" stroke="#15171b" stroke-width="2"/></g>`).join("");
+  g.innerHTML = dots.map((d) => `<g class="mdot" style="transform:translate(${d.p[0]}px,${d.p[1]}px)">${d.flag ? `<circle r="9" fill="none" stroke="#ff5a5f" stroke-width="2" opacity=".6"/>` : ""}<circle r="5.5" fill="${d.flag ? "#ff5a5f" : d.staff ? "#6c47ff" : "#d6d9e0"}" stroke="#15171b" stroke-width="2"/></g>`).join("");
   const els = [...g.children];
   if (!reduce) setInterval(() => {
     dots.forEach((d, i) => {
