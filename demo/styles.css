@@ -1,4 +1,4 @@
-/* Flare Web: Exe 6 look. Dark charcoal bento tiles, big radii, one customizable accent. */
+/* Admin Hub by RUSHED: base layout. Brand colours and fonts are set at the top and in the brand layer at the end. */
 /* Admin Hub by RUSHED. Bold colour on a clean base, light by default with a dark mode. Studs, not glass. */
 :root {
   --accent: #6c47ff;
@@ -76,7 +76,7 @@ svg.lucide { width: 18px; height: 18px; stroke-width: 2; flex: none; }
 .faint { color: var(--faint); }
 .num { font-variant-numeric: tabular-nums; }
 
-/* Page backdrop: blue glow + faint tilted-square pattern, like Exe 6 promo art */
+/* Page backdrop */
 .backdrop {
   position: fixed; inset: 0; z-index: -1;
   background:
@@ -113,7 +113,7 @@ svg.lucide { width: 18px; height: 18px; stroke-width: 2; flex: none; }
 .pill-good { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good-ink); }
 kbd { font: 600 11px var(--font); background: var(--tile-2); color: var(--muted); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
 
-/* ---------- Onboarding (Exe 6 onboarding style) ---------- */
+/* ---------- Onboarding ---------- */
 .onboarding { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
 .ob-card {
   position: relative; width: min(460px, 100%); min-height: 660px; border-radius: 36px; overflow: hidden;

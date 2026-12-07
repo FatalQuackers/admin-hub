@@ -1,4 +1,4 @@
-/* Flare Web product site. Same look as the panel: Exe 6 dark bento, one accent. */
+/* Admin Hub by RUSHED: product site. */
 /* Admin Hub by RUSHED: product site. Bold colour on a clean base; follows the visitor's light or dark setting. */
 :root {
   --accent: #6c47ff;
@@ -50,7 +50,7 @@ svg.lucide { width: 18px; height: 18px; flex: none; }
 .muted { color: var(--muted); }
 code { background: var(--tile-2); border-radius: 6px; padding: 1px 6px; font-size: .9em; }
 
-/* backdrop like Exe 6 promo art: blue glow + tilted squares */
+/* backdrop glow */
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(900px 700px at 85% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), radial-gradient(800px 600px at -10% 70%, color-mix(in srgb, var(--sun) 16%, transparent), transparent 70%);

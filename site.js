@@ -1,4 +1,4 @@
-/* Flare Web site: live-looking hero, moving mini map, reveal on scroll. */
+/* Admin Hub by RUSHED site: live-looking hero, moving mini map, reveal on scroll. */
 {
   try { window.lucide && window.lucide.createIcons(); } catch (e) { /* icons are decorative */ }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
