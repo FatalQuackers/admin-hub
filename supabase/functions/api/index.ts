@@ -125,6 +125,15 @@ Deno.serve(async (req) => {
       return json({ ok: true, message: "You're signed in. Go back to the website." });
     }
 
+    // one-time setup: the Verify game's key is made inside Studio and only its hash is stored here.
+    // Works only while no key is registered; to change the key, clear verify_key_hash in ah_config first.
+    if (path === "/auth/verify-setup" && req.method === "POST") {
+      const key = req.headers.get("x-verify-key") ?? "";
+      if (!/^ahv_[A-Za-z0-9]{32,80}$/.test(key)) return fail("Bad key");
+      const { error } = await db.from("ah_config").insert({ key: "verify_key_hash", value: await sha256(key) });
+      return error ? fail("A Verify key is already set", 409) : json({ ok: true });
+    }
+
     // 3. the website checks if its code has been used in game yet
     if (path === "/auth/poll" && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
