@@ -60,7 +60,25 @@ task.spawn(function()
 		if type(res) ~= "table" then return true, "Done" end
 		return res.Ok == true, res.Message or res.Reason or (res.Ok and ("Done" .. (res.Count and (" (" .. res.Count .. ")") or "")) or "Didn't work")
 	end
-	local P = { key = "players", kind = "players" }
+	-- live lists from the game's own config, so new weathers, zones and bosses show up by themselves
+	local function configKeys(name)
+		local cfg = ReplicatedStorage:FindFirstChild("Config")
+		local m = cfg and cfg:FindFirstChild(name)
+		local okM, t = pcall(function() return m and require(m) end)
+		return keys(okM and type(t) == "table" and t.ByKey or nil)
+	end
+	local function choiceOr(key, label, options, placeholder)
+		if #options > 0 then return { key = key, kind = "choice", label = label, options = options } end
+		return { key = key, kind = "text", label = label, placeholder = placeholder, filter = false }
+	end
+	local bossNames = {}
+	for _, m in (game:GetService("ServerStorage"):FindFirstChild("BossModels") or Instance.new("Folder")):GetChildren() do table.insert(bossNames, m.Name) end
+	table.sort(bossNames)
+	local WEATHER = choiceOr("key", "Weather", configKeys("WeatherConfig"), "Storm")
+	local ZONE = choiceOr("key", "Event zone", configKeys("EventZoneConfig"), "LavaRift")
+	local BOSS = choiceOr("name", "Boss", bossNames, "Demon")
+
+	local P = { key = "players", kind = "players", label = "Players" }
 	local ALL = { key = "everywhere", kind = "bool", label = "All servers" }
 	local function add(action, label, help, params, call)
 		if type(A[action]) ~= "function" then return end
@@ -99,11 +117,11 @@ task.spawn(function()
 	if type(BOOSTS) == "table" then
 		add("Boost", "Boost", "Server boost", { { key = "kind", kind = "choice", label = "Boost", options = keys(BOOSTS) }, { key = "mult", kind = "number", label = "Multiplier", min = 1, max = 10, default = 2 }, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 }, ALL }, function(c, a) return A.Boost(c, a.kind, a.mult, a.minutes, a.everywhere) end)
 	end
-	add("WeatherStart", "Start weather", "Start a weather event by its key", { { key = "key", kind = "text", label = "Weather key", filter = false }, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 }, ALL }, function(c, a) return A.WeatherStart(c, a.key, a.minutes, a.everywhere) end)
+	add("WeatherStart", "Start weather", "Start a weather event", { WEATHER, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 }, ALL }, function(c, a) return A.WeatherStart(c, a.key, a.minutes, a.everywhere) end)
 	add("WeatherStop", "Stop weather", "Stop the weather event", { ALL }, function(c, a) return A.WeatherStop(c, a.everywhere) end)
-	add("BossStart", "Start boss", "Start a boss by name", { { key = "name", kind = "text", label = "Boss name", filter = false }, { key = "hp", kind = "number", label = "HP multiplier", min = 0.1, max = 100, default = 1 }, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 } }, function(c, a) return A.BossStart(c, a.name, a.hp, a.minutes) end)
+	add("BossStart", "Start boss", "Start a boss fight", { BOSS, { key = "hp", kind = "number", label = "HP multiplier", min = 0.1, max = 100, default = 1 }, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 } }, function(c, a) return A.BossStart(c, a.name, a.hp, a.minutes) end)
 	add("BossStop", "Stop boss", "Stop the boss", {}, function(c) return A.BossStop(c) end)
-	add("EventZoneStart", "Start event zone", "Start an event zone by its key", { { key = "key", kind = "text", label = "Zone key", filter = false }, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 }, ALL }, function(c, a) return A.EventZoneStart(c, a.key, a.minutes, a.everywhere) end)
+	add("EventZoneStart", "Start event zone", "Open an event zone", { ZONE, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 }, ALL }, function(c, a) return A.EventZoneStart(c, a.key, a.minutes, a.everywhere) end)
 	add("EventZoneStop", "Stop event zone", "Stop the event zone", { ALL }, function(c, a) return A.EventZoneStop(c, a.everywhere) end)
 	add("DayNight", "Day or night", "Switch to day or night", { { key = "night", kind = "bool", label = "Night" }, ALL }, function(c, a) return A.DayNight(c, a.night, a.everywhere) end)
 	add("AbuseStart", "Start admin abuse", "Start admin abuse", {}, function(c) return A.AbuseStart(c) end)
