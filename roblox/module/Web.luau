@@ -17,7 +17,7 @@ local Bridge = require(script.Parent.Bridge)
 
 local Web = {}
 
-local VERSION = "1.3.2"
+local VERSION = "1.3.3"
 -- Studio test servers have no JobId, so give them a made-up one for this session
 local JOB_ID = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
 local EVERY = 5 -- seconds between check-ins

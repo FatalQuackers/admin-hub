@@ -42,7 +42,8 @@ task.spawn(function()
 
 	-- 2. the website runs actions as the staff member, through the same functions
 	local function caller(by)
-		return { Name = by.name, DisplayName = by.name, UserId = by.userId, FromAdminHub = true }
+		-- UserId is who Roblox's text filter runs as: the sender, or staff in this server when the sender isn't here
+		return { Name = by.name, DisplayName = by.name, UserId = by.filterUserId or by.userId, FromAdminHub = true }
 	end
 	local function keys(t)
 		local out = {}
@@ -112,8 +113,8 @@ task.spawn(function()
 	end
 
 	-- whole server or every server
-	add("Announce", "Announce (game UI)", "Announcement in the game's own banner", { { key = "text", kind = "text", label = "Message", filter = false }, { key = "style", kind = "choice", label = "Style", options = { "Banner", "Notice" } }, ALL }, function(c, a) return A.Announce(c, a.text, a.style, a.everywhere) end)
-	add("Timer", "Timer", "Show a countdown (0 stops it)", { { key = "seconds", kind = "number", label = "Seconds", min = 0, max = 604800, default = 60 }, { key = "label", kind = "text", label = "Label", filter = false }, ALL }, function(c, a) return A.Timer(c, a.seconds, a.label, a.everywhere) end)
+	add("Announce", "Announce (game UI)", "Announcement in the game's own banner", { { key = "text", kind = "text", label = "Message", filter = "game", required = true }, { key = "style", kind = "choice", label = "Style", options = { "Banner", "Notice" } }, ALL }, function(c, a) return A.Announce(c, a.text, a.style, a.everywhere) end)
+	add("Timer", "Timer", "Show a countdown (0 stops it)", { { key = "seconds", kind = "number", label = "Seconds", min = 0, max = 604800, default = 60 }, { key = "label", kind = "text", label = "Label", filter = "game" }, ALL }, function(c, a) return A.Timer(c, a.seconds, a.label, a.everywhere) end)
 	if type(BOOSTS) == "table" then
 		add("Boost", "Boost", "Server boost", { { key = "kind", kind = "choice", label = "Boost", options = keys(BOOSTS) }, { key = "mult", kind = "number", label = "Multiplier", min = 1, max = 10, default = 2 }, { key = "minutes", kind = "number", label = "Minutes", min = 1, max = 240, default = 10 }, ALL }, function(c, a) return A.Boost(c, a.kind, a.mult, a.minutes, a.everywhere) end)
 	end
@@ -166,13 +167,13 @@ task.spawn(function()
 		t = P, everywhere = ALL,
 		index = { kind = "number", label = "Number", min = 1, max = 999, default = 1 },
 		username = { kind = "text", label = "Username", filter = false },
-		persona = { kind = "text", label = "Speak as", filter = false }, text = { kind = "text", label = "Message", filter = false },
+		persona = { kind = "text", label = "Speak as", filter = "game" }, text = { kind = "text", label = "Message", filter = "game", required = true },
 		mode = { kind = "text", label = "Mode", filter = false },
 		name = { kind = "text", label = "Username", filter = false }, grant = { kind = "bool", label = "Give admin", default = true },
 		rank = { kind = "number", label = "Rank (1-3)", min = 1, max = 3, default = 2 },
 		seconds = { kind = "number", label = "Seconds", min = 5, max = 600, default = 60 },
-		question = { kind = "text", label = "Question", filter = false },
-		options = { kind = "text", label = "Options, split with |", placeholder = "Yes | No", list = true, filter = false },
+		question = { kind = "text", label = "Question", filter = "game", required = true },
+		options = { kind = "text", label = "Options, split with |", placeholder = "Yes | No", list = true, filter = "game" },
 		trident = choiceOr("trident", "Trident", LISTS.trident, "Trident name"), locked = { kind = "bool", label = "Locked", default = true },
 		key = { kind = "text", label = "Key", filter = false }, on = { kind = "bool", label = "On", default = true },
 		code = { kind = "text", label = "Code", filter = false }, rewards = { kind = "text", label = "Rewards", filter = false },
@@ -182,8 +183,8 @@ task.spawn(function()
 		arena = choiceOr("arena", "Arena", LISTS.arena, "Arena key"),
 		hpMult = { kind = "number", label = "HP multiplier", min = 0.1, max = 100, default = 1 },
 		minutes = { kind = "number", label = "Minutes", min = 0, max = 240, default = 10 },
-		title = { kind = "text", label = "Title", filter = false },
-		names = { kind = "text", label = "Names, split with |", list = true, filter = false },
+		title = { kind = "text", label = "Title", filter = "game" },
+		names = { kind = "text", label = "Names, split with |", list = true, filter = "game" },
 		images = { kind = "text", label = "Image ids, split with |", list = true, filter = false },
 		release = choiceOr("release", "Release", LISTS.release, "Release key"),
 		minutesFromNow = { kind = "number", label = "Minutes from now", min = 0, max = 100000, default = 60 },

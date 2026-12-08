@@ -136,7 +136,7 @@ add({ name = "warn", rank = "Trial Moderator", params = { "players", "text" }, h
 		local reason = ctx.text ~= "" and ctx.text or "Please follow the rules"
 		local filtered = Core.filter(reason, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the warning text"
+			return false, Core.FILTER_HELP
 		end
 		for _, p in ctx.targets do
 			Core.send(p, "notify", { title = "Warning from staff", body = filtered, tone = "warn" })
@@ -343,7 +343,7 @@ add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text
 		end
 		local filtered = Core.filter(ctx.text, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the message"
+			return false, Core.FILTER_HELP
 		end
 		local used = Announce.send(ctx.asServer and "Server" or ctx.by.name, filtered, ctx.by.userId)
 		local names = { exe = "Exe 6", global = "Global Message", custom = "custom", remote = "own" }
@@ -357,7 +357,7 @@ add({ name = "say", rank = "Trial Moderator", params = { "text" }, help = "Send 
 		end
 		local filtered = Core.filter(ctx.text, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the message"
+			return false, Core.FILTER_HELP
 		end
 		Core.sendAll("chat", { name = ctx.by.name, text = filtered })
 		Core.event("chat", { userId = ctx.by.userId, name = ctx.by.name, text = filtered, staff = true })
@@ -368,7 +368,7 @@ add({ name = "notify", aliases = { "pm" }, rank = "Trial Moderator", params = { 
 	run = function(ctx)
 		local filtered = Core.filter(ctx.text, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the message"
+			return false, Core.FILTER_HELP
 		end
 		for _, p in ctx.targets do
 			Core.send(p, "notify", { title = "Message from " .. ctx.by.name, body = filtered })

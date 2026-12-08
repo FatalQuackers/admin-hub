@@ -231,6 +231,10 @@ return {
 		MaxAirTime = 3, -- seconds in the air, not falling, before a player is flagged
 		MaxTeleport = 150, -- studs moved in one check before a player is flagged
 		AutoKick = false, -- kick right away instead of waiting for staff
+		Checks = { Speed = true, Teleport = true, Fly = true }, -- set one to false to turn that check off
+		-- Movement your game causes on the server (throws, knockback, teleports, rides) is ignored
+		-- automatically. For special moves done only on the player's screen, set the player
+		-- attribute AdminHubSkip to true from a server script while it lasts.
 	},
 
 	-- Send chat to your web panel so staff can read it there. Only text that has been through
@@ -404,16 +408,45 @@ end)
 
 -- ---------- text filtering (required by Roblox for any text shown to players) ----------
 -- Returns filtered text, or nil if the filter could not run. Never show unfiltered text.
-function Core.filter(text: string, fromUserId: number): string?
+local function filterAs(text: string, userId: number): (string?, string?)
 	local ok, result = pcall(function()
-		local filtered = TextService:FilterStringAsync(text, fromUserId, Enum.TextFilterContext.PublicChat)
+		local filtered = TextService:FilterStringAsync(text, userId, Enum.TextFilterContext.PublicChat)
 		return filtered:GetNonChatStringForBroadcastAsync()
 	end)
 	if ok then
-		return result
+		return result, nil
 	end
-	warn("[Admin Hub] Text filter failed, message not shown:", result)
+	return nil, tostring(result)
+end
+
+-- Roblox only filters text for someone who is in this server. Text from the website
+-- is filtered as the staff member who sent it when they're here, otherwise as another
+-- staff member who is in this server. With no staff here it isn't shown.
+function Core.filterUserFor(fromUserId: number): number?
+	if Players:GetPlayerByUserId(fromUserId) then
+		return fromUserId
+	end
+	for _, p in Players:GetPlayers() do
+		if Core.isStaff(p.UserId) then
+			return p.UserId
+		end
+	end
 	return nil
+end
+
+Core.FILTER_HELP = "Roblox only filters text for someone in that server. Join that server, or wait until a staff member is in it."
+
+function Core.filter(text: string, fromUserId: number): string?
+	local uid = Core.filterUserFor(fromUserId)
+	if not uid then
+		warn("[Admin Hub] Text not shown: no staff in this server for Roblox's filter")
+		return nil
+	end
+	local result, err = filterAs(text, uid)
+	if not result then
+		warn("[Admin Hub] Text filter failed, message not shown:", err)
+	end
+	return result
 end
 
 -- ---------- messages to players ----------
@@ -620,7 +653,7 @@ add({ name = "warn", rank = "Trial Moderator", params = { "players", "text" }, h
 		local reason = ctx.text ~= "" and ctx.text or "Please follow the rules"
 		local filtered = Core.filter(reason, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the warning text"
+			return false, Core.FILTER_HELP
 		end
 		for _, p in ctx.targets do
 			Core.send(p, "notify", { title = "Warning from staff", body = filtered, tone = "warn" })
@@ -827,7 +860,7 @@ add({ name = "announce", aliases = { "m" }, rank = "Moderator", params = { "text
 		end
 		local filtered = Core.filter(ctx.text, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the message"
+			return false, Core.FILTER_HELP
 		end
 		local used = Announce.send(ctx.asServer and "Server" or ctx.by.name, filtered, ctx.by.userId)
 		local names = { exe = "Exe 6", global = "Global Message", custom = "custom", remote = "own" }
@@ -841,7 +874,7 @@ add({ name = "say", rank = "Trial Moderator", params = { "text" }, help = "Send 
 		end
 		local filtered = Core.filter(ctx.text, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the message"
+			return false, Core.FILTER_HELP
 		end
 		Core.sendAll("chat", { name = ctx.by.name, text = filtered })
 		Core.event("chat", { userId = ctx.by.userId, name = ctx.by.name, text = filtered, staff = true })
@@ -852,7 +885,7 @@ add({ name = "notify", aliases = { "pm" }, rank = "Trial Moderator", params = { 
 	run = function(ctx)
 		local filtered = Core.filter(ctx.text, ctx.by.userId)
 		if not filtered then
-			return false, "Couldn't filter the message"
+			return false, Core.FILTER_HELP
 		end
 		for _, p in ctx.targets do
 			Core.send(p, "notify", { title = "Message from " .. ctx.by.name, body = filtered })
@@ -1137,16 +1170,93 @@ local function flag(player: Player, kind: string, value: string, limit: string, 
 	end
 end
 
-local function track(player: Player)
-	state[player] = { grace = os.clock() + GRACE_AFTER_SPAWN, air = 0 }
-	player.CharacterAdded:Connect(function()
-		local s = state[player]
-		if s then
-			s.grace = os.clock() + GRACE_AFTER_SPAWN
-			s.last = nil
-			s.air = 0
+-- parts that push or carry a character. Exploiters add these on their own screen, which
+-- the server never sees, so one the server can see means the game is moving the player.
+local MOVERS = {
+	LinearVelocity = true, BodyVelocity = true, BodyPosition = true, AlignPosition = true, VectorForce = true,
+	LineForce = true, BodyThrust = true, BodyForce = true, RocketPropulsion = true,
+}
+local LAUNCH_MAX = 15 -- seconds a game launch can last before checks start again anyway
+
+local function launched(s)
+	s.launchedAt = os.clock()
+	s.last = nil
+	s.air = 0
+	s.strikes = 0
+end
+
+local function watchCharacter(player: Player, character: Model)
+	local s = state[player]
+	if not s then
+		return
+	end
+	s.grace = os.clock() + GRACE_AFTER_SPAWN
+	s.last = nil
+	s.air = 0
+	s.strikes = 0
+	s.launchedAt = nil
+	-- a server script moving or flinging the player (teleports, throws, knockback) changes
+	-- these properties here; a player's own movement doesn't fire these signals on the server
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not root or character ~= player.Character then
+		return
+	end
+	root:GetPropertyChangedSignal("CFrame"):Connect(function() launched(s) end)
+	root:GetPropertyChangedSignal("AssemblyLinearVelocity"):Connect(function() launched(s) end)
+	character.DescendantAdded:Connect(function(d)
+		if MOVERS[d.ClassName] then
+			launched(s)
 		end
 	end)
+end
+
+local function track(player: Player)
+	state[player] = { grace = os.clock() + GRACE_AFTER_SPAWN, air = 0, strikes = 0 }
+	player.CharacterAdded:Connect(function(c)
+		watchCharacter(player, c)
+	end)
+	if player.Character then
+		task.spawn(watchCharacter, player, player.Character)
+	end
+end
+
+-- is the game itself moving this character right now?
+local function gameIsMoving(player: Player, s, character: Model, humanoid: Humanoid, root: BasePart): boolean
+	if player:GetAttribute("AdminHubSkip") then -- set this from your own scripts during special moves
+		return true
+	end
+	-- the server simulates this character (cutscenes, rides, server-side throws)
+	local okOwner, owner = pcall(root.GetNetworkOwner, root)
+	if okOwner and owner ~= player then
+		return true
+	end
+	local st = humanoid:GetState()
+	if st == Enum.HumanoidStateType.Ragdoll or st == Enum.HumanoidStateType.FallingDown then
+		return true
+	end
+	-- a mover the server can see, or welded to something outside the character (a vehicle, a trident...)
+	for _, d in character:GetDescendants() do
+		if MOVERS[d.ClassName] and (not d:IsA("Constraint") or d.Enabled) then
+			return true
+		end
+	end
+	for _, j in root:GetJoints() do
+		local a, b = j.Part0 or j.Attachment0, j.Part1 or j.Attachment1
+		for _, x in { a, b } do
+			if x and not x:IsDescendantOf(character) then
+				return true
+			end
+		end
+	end
+	-- a launch stays excused until they land (or LAUNCH_MAX runs out)
+	if s.launchedAt then
+		local t = os.clock() - s.launchedAt
+		if t < 0.6 or (t < LAUNCH_MAX and humanoid.FloorMaterial == Enum.Material.Air) then
+			return true
+		end
+		s.launchedAt = nil
+	end
+	return false
 end
 
 -- staff commands that move players call this so they aren't flagged
@@ -1172,25 +1282,36 @@ local function check(player: Player, s, dt: number)
 	end
 	-- skip anything staff or the game itself is doing on purpose
 	if os.clock() < s.grace or os.clock() - (player:GetAttribute("AdminHubMoved") or -999) < GRACE_AFTER_SPAWN or humanoid.Sit or humanoid.SeatPart or root.Anchored
-		or player:GetAttribute("AdminHubFly") or Core.isStaff(player.UserId) then
+		or player:GetAttribute("AdminHubFly") or Core.isStaff(player.UserId) or gameIsMoving(player, s, character, humanoid, root) then
 		s.last = root.Position
 		s.air = 0
+		s.strikes = 0
 		return
 	end
+	local checks = cfg.Checks or {} -- Settings.AntiExploit.Checks = { Speed = false } turns one check off
 
 	local pos = root.Position
 	if s.last then
 		local flat = Vector3.new(pos.X - s.last.X, 0, pos.Z - s.last.Z).Magnitude
 		-- teleport: a big jump in one check
 		if flat > cfg.MaxTeleport then
-			flag(player, "Teleport", string.format("Moved %d studs in %.1fs", flat, dt), string.format("limit %d", cfg.MaxTeleport), 97)
-		else
-			-- speed: allow for the game's own WalkSpeed plus some lag
+			if checks.Teleport ~= false then
+				flag(player, "Teleport", string.format("Moved %d studs in %.1fs", flat, dt), string.format("limit %d", cfg.MaxTeleport), 97)
+			end
+		elseif checks.Speed ~= false then
+			-- speed: allow for the game's own WalkSpeed plus some lag; it has to keep
+			-- happening (3 checks in a row) so lag spikes and quick boosts aren't flagged
 			local speed = flat / dt
 			local limit = math.max(cfg.MaxSpeed, humanoid.WalkSpeed * 1.6)
 			if speed > limit then
-				local conf = math.clamp(math.floor(70 + (speed / limit - 1) * 40), 70, 99)
-				flag(player, "Speed", string.format("%d studs/s", speed), string.format("limit %d", limit), conf)
+				s.strikes += 1
+				if s.strikes >= 3 then
+					local conf = math.clamp(math.floor(70 + (speed / limit - 1) * 40), 70, 99)
+					flag(player, "Speed", string.format("%d studs/s", speed), string.format("limit %d", limit), conf)
+					s.strikes = 0
+				end
+			else
+				s.strikes = 0
 			end
 		end
 	end
@@ -1200,7 +1321,7 @@ local function check(player: Player, s, dt: number)
 	raycastParams.FilterDescendantsInstances = { character }
 	local ground = workspace:Raycast(pos, Vector3.new(0, -12, 0), raycastParams)
 	local falling = root.AssemblyLinearVelocity.Y < -8
-	if not ground and not falling and humanoid:GetState() ~= Enum.HumanoidStateType.Swimming then
+	if checks.Fly ~= false and not ground and not falling and humanoid:GetState() ~= Enum.HumanoidStateType.Swimming then
 		s.air += dt
 		if s.air > cfg.MaxAirTime then
 			flag(player, "Fly", string.format("In the air %.1fs", s.air), string.format("limit %ds", cfg.MaxAirTime), math.clamp(math.floor(75 + s.air * 3), 75, 98))
@@ -1256,7 +1377,7 @@ local Bridge = require(script.Parent.Bridge)
 
 local Web = {}
 
-local VERSION = "1.3.2"
+local VERSION = "1.3.3"
 -- Studio test servers have no JobId, so give them a made-up one for this session
 local JOB_ID = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
 local EVERY = 5 -- seconds between check-ins
@@ -1552,7 +1673,9 @@ return Announce
 			params = {
 				{ key = "players", kind = "players" },                      -- players in the server
 				{ key = "amount", kind = "number", label = "Coins", min = 1, max = 1000000, default = 100 },
-				{ key = "reason", kind = "text", label = "Reason" },        -- run through Roblox's filter
+				{ key = "reason", kind = "text", label = "Reason" },        -- run through Roblox's filter (required = true to insist on it)
+				-- text your own admin filters itself: filter = "game", then filter as by.filterUserId
+				-- (Roblox only filters for someone in the server, so that's staff here if the sender isn't)
 				{ key = "loud", kind = "bool", label = "Tell everyone" },
 				{ key = "kind", kind = "choice", label = "Type", options = { "Gold", "Gems" } },
 			},
@@ -1662,10 +1785,29 @@ function Bridge.run(by, name: string, args)
 			end
 		else -- text: always through Roblox's filter
 			local s = type(v) == "string" and string.sub(v, 1, 200) or ""
-			if s ~= "" and p.filter ~= false then
-				s = Core.filter(s, by.userId) or ""
+			if s == "" and p.required then
+				return false, "Fill in " .. (p.label or p.key)
+			end
+			if s ~= "" and p.filter ~= false and p.filter ~= "game" then
+				local f = Core.filter(s, by.userId)
+				if not f and p.required then
+					return false, Core.FILTER_HELP
+				end
+				s = f or "" -- optional text (like a reason) is left out if it can't be filtered
 			end
 			clean[p.key] = s
+		end
+	end
+	-- text the game's own admin filters itself: Roblox needs someone in this server to filter as
+	for _, p in d.params do
+		if p.kind == "text" and p.filter == "game" and clean[p.key] ~= "" then
+			local uid = Core.filterUserFor(by.userId)
+			if not uid then
+				return false, Core.FILTER_HELP
+			end
+			by = table.clone(by)
+			by.filterUserId = uid
+			break
 		end
 	end
 	local ok, done, message = pcall(d.run, by, clean)

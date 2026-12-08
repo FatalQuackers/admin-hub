@@ -14,7 +14,9 @@
 			params = {
 				{ key = "players", kind = "players" },                      -- players in the server
 				{ key = "amount", kind = "number", label = "Coins", min = 1, max = 1000000, default = 100 },
-				{ key = "reason", kind = "text", label = "Reason" },        -- run through Roblox's filter
+				{ key = "reason", kind = "text", label = "Reason" },        -- run through Roblox's filter (required = true to insist on it)
+				-- text your own admin filters itself: filter = "game", then filter as by.filterUserId
+				-- (Roblox only filters for someone in the server, so that's staff here if the sender isn't)
 				{ key = "loud", kind = "bool", label = "Tell everyone" },
 				{ key = "kind", kind = "choice", label = "Type", options = { "Gold", "Gems" } },
 			},
@@ -124,10 +126,29 @@ function Bridge.run(by, name: string, args)
 			end
 		else -- text: always through Roblox's filter
 			local s = type(v) == "string" and string.sub(v, 1, 200) or ""
-			if s ~= "" and p.filter ~= false then
-				s = Core.filter(s, by.userId) or ""
+			if s == "" and p.required then
+				return false, "Fill in " .. (p.label or p.key)
+			end
+			if s ~= "" and p.filter ~= false and p.filter ~= "game" then
+				local f = Core.filter(s, by.userId)
+				if not f and p.required then
+					return false, Core.FILTER_HELP
+				end
+				s = f or "" -- optional text (like a reason) is left out if it can't be filtered
 			end
 			clean[p.key] = s
+		end
+	end
+	-- text the game's own admin filters itself: Roblox needs someone in this server to filter as
+	for _, p in d.params do
+		if p.kind == "text" and p.filter == "game" and clean[p.key] ~= "" then
+			local uid = Core.filterUserFor(by.userId)
+			if not uid then
+				return false, Core.FILTER_HELP
+			end
+			by = table.clone(by)
+			by.filterUserId = uid
+			break
 		end
 	end
 	local ok, done, message = pcall(d.run, by, clean)

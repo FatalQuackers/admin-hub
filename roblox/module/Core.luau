@@ -155,16 +155,45 @@ end)
 
 -- ---------- text filtering (required by Roblox for any text shown to players) ----------
 -- Returns filtered text, or nil if the filter could not run. Never show unfiltered text.
-function Core.filter(text: string, fromUserId: number): string?
+local function filterAs(text: string, userId: number): (string?, string?)
 	local ok, result = pcall(function()
-		local filtered = TextService:FilterStringAsync(text, fromUserId, Enum.TextFilterContext.PublicChat)
+		local filtered = TextService:FilterStringAsync(text, userId, Enum.TextFilterContext.PublicChat)
 		return filtered:GetNonChatStringForBroadcastAsync()
 	end)
 	if ok then
-		return result
+		return result, nil
 	end
-	warn("[Admin Hub] Text filter failed, message not shown:", result)
+	return nil, tostring(result)
+end
+
+-- Roblox only filters text for someone who is in this server. Text from the website
+-- is filtered as the staff member who sent it when they're here, otherwise as another
+-- staff member who is in this server. With no staff here it isn't shown.
+function Core.filterUserFor(fromUserId: number): number?
+	if Players:GetPlayerByUserId(fromUserId) then
+		return fromUserId
+	end
+	for _, p in Players:GetPlayers() do
+		if Core.isStaff(p.UserId) then
+			return p.UserId
+		end
+	end
 	return nil
+end
+
+Core.FILTER_HELP = "Roblox only filters text for someone in that server. Join that server, or wait until a staff member is in it."
+
+function Core.filter(text: string, fromUserId: number): string?
+	local uid = Core.filterUserFor(fromUserId)
+	if not uid then
+		warn("[Admin Hub] Text not shown: no staff in this server for Roblox's filter")
+		return nil
+	end
+	local result, err = filterAs(text, uid)
+	if not result then
+		warn("[Admin Hub] Text filter failed, message not shown:", err)
+	end
+	return result
 end
 
 -- ---------- messages to players ----------

@@ -370,17 +370,85 @@
     paint();
   }
 
+  // reports and anti-exploit flags: search, filters and select-all, kept across the live refresh
+  const evState = { report: { q: "", who: "all", type: "all", sort: "new", sel: new Set() }, detection: { q: "", who: "all", type: "all", sort: "new", sel: new Set() } };
   function eventsView(kind) {
-    const list = kind === "report" ? G.reports : G.flags;
-    view.innerHTML = `${head(kind === "report" ? "Reports" : "Anti-exploit", kind === "report" ? "Reports players sent with ;report in game." : "Movement the game flagged as impossible. Staff decide what to do.")}
-      <section class="tile">${list.length ? list.map((e) => { const online = players().find((p) => p.userId === e.data.userId); return `<div class="report"><div class="report-top"><div><b>${esc(e.data.name)}</b><span class="sub" style="display:block">${kind === "report" ? `Reported by ${esc(e.data.fromName)}` : `${esc(e.data.type)}, ${esc(e.data.value)} (${esc(e.data.limit)}), ${e.data.confidence}% sure`}${online ? `, in ${esc(serverName(online.server))}` : ", not online now"}</span></div><span class="sub">${ago(e.t)}</span></div>${kind === "report" ? `<q>${esc(e.data.reason)}</q>` : ""}
-        <div class="btn-row">${online && can("Trial Moderator") ? `<button class="btn btn-sm" data-ev="kick" data-uid="${online.userId}">${ic("log-out")}Kick</button>` : ""}${can("Moderator") ? `<button class="btn btn-sm btn-danger" data-ev="ban" data-uid="${e.data.userId}" data-name="${esc(e.data.name)}" data-reason="${esc(kind === "report" ? e.data.reason : `Exploiting (${e.data.type})`)}">${ic("ban")}Ban</button>` : ""}<button class="btn btn-sm btn-ghost" data-dismiss="${e.id}">Dismiss</button></div></div>`; }).join("") : empty("check-check", "All clear", "Nothing waiting.")}</section>`;
-    $$("[data-ev]").forEach((b) => (b.onclick = () => {
-      const p = players().find((x) => String(x.userId) === b.dataset.uid);
-      if (b.dataset.ev === "kick" && p) return runner("kick", { players: [p] });
-      runner("ban", p ? { players: [p], reason: b.dataset.reason } : { offline: true, username: b.dataset.name, reason: b.dataset.reason });
-    }));
-    $$("[data-dismiss]").forEach((b) => (b.onclick = async () => { try { await call(`/games/${gameId}/events/${b.dataset.dismiss}/resolve`, { method: "POST" }); toast("Dismissed", "", "check"); poll(false); } catch (e) { toast("Couldn't dismiss", e.message, "triangle-alert"); } }));
+    const st = evState[kind];
+    const isReport = kind === "report";
+    const all = isReport ? G.reports : G.flags;
+    const ids = new Set(all.map((e) => String(e.id)));
+    for (const id of [...st.sel]) if (!ids.has(id)) st.sel.delete(id); // dismissed elsewhere
+    const onlineOf = (e) => players().find((p) => p.userId === e.data.userId);
+    const perPlayer = {}; for (const e of all) perPlayer[e.data.userId] = (perPlayer[e.data.userId] || 0) + 1;
+    const types = isReport ? [] : [...new Set(all.map((e) => e.data.type))].sort();
+    const shown = () => {
+      const q = st.q.trim().toLowerCase();
+      let list = all.filter((e) => {
+        const on = !!onlineOf(e);
+        if (st.who === "online" && !on) return false;
+        if (st.who === "offline" && on) return false;
+        if (st.who === "repeat" && perPlayer[e.data.userId] < 2) return false;
+        if (!isReport && st.type !== "all" && e.data.type !== st.type) return false;
+        if (!q) return true;
+        const hay = `${e.data.name} ${e.data.userId} ${e.data.fromName || ""} ${e.data.reason || ""} ${e.data.type || ""} ${e.data.value || ""}`.toLowerCase();
+        return q.split(/\s+/).every((w) => hay.includes(w));
+      });
+      if (st.sort === "old") list = [...list].sort((a, b) => new Date(a.t) - new Date(b.t));
+      else if (st.sort === "most") list = [...list].sort((a, b) => perPlayer[b.data.userId] - perPlayer[a.data.userId] || new Date(b.t) - new Date(a.t));
+      else list = [...list].sort((a, b) => new Date(b.t) - new Date(a.t));
+      return list;
+    };
+    const seg = (name, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-${name}="${v}" aria-pressed="${st[name] === v}">${l}</button>`).join("")}</div>`;
+    view.innerHTML = `${head(isReport ? "Reports" : "Anti-exploit", isReport ? "Reports players sent with ;report in game." : "Movement the game flagged as impossible. Staff decide what to do.")}
+      ${all.length ? `<div class="toolbar"><label class="search">${ic("search")}<input type="search" id="eq" value="${esc(st.q)}" placeholder="${isReport ? "Search by player, reporter or reason" : "Search by player or what was flagged"}" autocomplete="off" aria-label="Search"></label>
+        <select class="input" id="esort" style="width:auto" aria-label="Sort"><option value="new" ${st.sort === "new" ? "selected" : ""}>Newest first</option><option value="old" ${st.sort === "old" ? "selected" : ""}>Oldest first</option><option value="most" ${st.sort === "most" ? "selected" : ""}>Most ${isReport ? "reported" : "flagged"} players</option></select></div>
+      <div class="toolbar">${seg("who", [["all", "Everyone"], ["online", "Online now"], ["offline", "Not online"], ["repeat", isReport ? "Reported 2+ times" : "Flagged 2+ times"]])}
+        ${types.length > 1 ? seg("type", [["all", "All types"], ...types.map((t) => [t, esc(t)])]) : ""}</div>
+      <div class="toolbar" id="ebulk" style="justify-content:space-between"></div>` : ""}
+      <section class="tile" id="elist"></section>`;
+    const draw = () => {
+      const list = shown();
+      const visIds = list.map((e) => String(e.id));
+      const selVis = visIds.filter((id) => st.sel.has(id));
+      const allOn = visIds.length > 0 && selVis.length === visIds.length;
+      const bulk = $("#ebulk");
+      if (bulk) {
+        const selOnline = list.filter((e) => st.sel.has(String(e.id))).map(onlineOf).filter(Boolean);
+        bulk.innerHTML = `<label style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px"><input type="checkbox" id="eall" ${allOn ? "checked" : ""} ${visIds.length ? "" : "disabled"}>${st.sel.size ? `${st.sel.size} selected` : `Select all ${list.length}`}</label>
+          <div class="btn-row">${st.sel.size ? `<button class="btn btn-sm btn-ghost" id="eclear">Clear</button>${selOnline.length && can("Trial Moderator") ? `<button class="btn btn-sm" id="ekick">${ic("log-out")}Kick ${selOnline.length} online</button>` : ""}<button class="btn btn-sm" id="edismiss">${ic("check-check")}Dismiss ${st.sel.size}</button>` : ""}</div>`;
+        const ea = $("#eall"); if (ea) { ea.indeterminate = selVis.length > 0 && !allOn; ea.onchange = () => { if (ea.checked) visIds.forEach((id) => st.sel.add(id)); else visIds.forEach((id) => st.sel.delete(id)); draw(); }; }
+        $("#eclear")?.addEventListener("click", () => { st.sel.clear(); draw(); });
+        $("#ekick")?.addEventListener("click", () => { const seen = new Set(); runner("kick", { players: selOnline.filter((p) => !seen.has(p.userId) && seen.add(p.userId)) }); });
+        $("#edismiss")?.addEventListener("click", async () => {
+          const pick = [...st.sel]; let done = 0;
+          const b = $("#edismiss"); b.disabled = true; b.textContent = "Dismissing...";
+          for (let i = 0; i < pick.length; i += 5) { // a few at a time
+            const res = await Promise.allSettled(pick.slice(i, i + 5).map((id) => call(`/games/${gameId}/events/${id}/resolve`, { method: "POST" })));
+            res.forEach((r, j) => { if (r.status === "fulfilled") { done++; st.sel.delete(pick[i + j]); } });
+          }
+          toast(done === pick.length ? `Dismissed ${done}` : `Dismissed ${done} of ${pick.length}`, done === pick.length ? "" : "Try the rest again.", done === pick.length ? "check" : "triangle-alert");
+          poll(false);
+        });
+      }
+      const el = $("#elist");
+      el.innerHTML = !all.length ? empty("check-check", "All clear", "Nothing waiting.") : !list.length ? empty("search-x", "Nothing matches", "Change the search or filters.")
+        : list.map((e) => { const online = onlineOf(e); const id = String(e.id); const n = perPlayer[e.data.userId]; return `<div class="report"><div class="report-top"><label style="display:flex;gap:12px;align-items:flex-start;min-width:0;cursor:pointer"><input type="checkbox" data-sel="${esc(id)}" ${st.sel.has(id) ? "checked" : ""} aria-label="Select ${esc(e.data.name)}" style="margin-top:3px"><div style="min-width:0"><b>${esc(e.data.name)}</b>${n > 1 ? ` <span class="muted" style="font-size:12.5px;font-weight:600">${n} ${isReport ? "reports" : "flags"}</span>` : ""}<span class="sub" style="display:block">${isReport ? `Reported by ${esc(e.data.fromName)}` : `${esc(e.data.type)}, ${esc(e.data.value)} (${esc(e.data.limit)}), ${e.data.confidence}% sure`}${online ? `, in ${esc(serverName(online.server))}` : ", not online now"}</span></div></label><span class="sub">${ago(e.t)}</span></div>${isReport ? `<q>${esc(e.data.reason)}</q>` : ""}
+          <div class="btn-row"><button class="btn btn-sm btn-ghost" data-view="${e.data.userId}">${ic("user")}View</button>${online && can("Trial Moderator") ? `<button class="btn btn-sm" data-ev="kick" data-uid="${online.userId}">${ic("log-out")}Kick</button>` : ""}${can("Moderator") ? `<button class="btn btn-sm btn-danger" data-ev="ban" data-uid="${e.data.userId}" data-name="${esc(e.data.name)}" data-reason="${esc(isReport ? e.data.reason : `Exploiting (${e.data.type})`)}">${ic("ban")}Ban</button>` : ""}<button class="btn btn-sm btn-ghost" data-dismiss="${esc(id)}">Dismiss</button></div></div>`; }).join("");
+      $$("[data-sel]", el).forEach((c) => (c.onchange = () => { if (c.checked) st.sel.add(c.dataset.sel); else st.sel.delete(c.dataset.sel); draw(); }));
+      $$("[data-view]", el).forEach((b) => (b.onclick = () => openPlayer(Number(b.dataset.view))));
+      $$("[data-ev]", el).forEach((b) => (b.onclick = () => {
+        const p = players().find((x) => String(x.userId) === b.dataset.uid);
+        if (b.dataset.ev === "kick" && p) return runner("kick", { players: [p] });
+        runner("ban", p ? { players: [p], reason: b.dataset.reason } : { offline: true, username: b.dataset.name, reason: b.dataset.reason });
+      }));
+      $$("[data-dismiss]", el).forEach((b) => (b.onclick = async () => { try { await call(`/games/${gameId}/events/${b.dataset.dismiss}/resolve`, { method: "POST" }); st.sel.delete(b.dataset.dismiss); toast("Dismissed", "", "check"); poll(false); } catch (e) { toast("Couldn't dismiss", e.message, "triangle-alert"); } }));
+      paint();
+    };
+    $("#eq")?.addEventListener("input", (e) => { st.q = e.target.value; draw(); });
+    $("#esort")?.addEventListener("change", (e) => { st.sort = e.target.value; draw(); });
+    $$("[data-who]").forEach((b) => (b.onclick = () => { st.who = b.dataset.who; $$("[data-who]").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); }));
+    $$("[data-type]").forEach((b) => (b.onclick = () => { st.type = b.dataset.type; $$("[data-type]").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); }));
+    draw();
   }
   views.reports = () => eventsView("report");
   views.flags = () => eventsView("detection");

@@ -36,6 +36,10 @@ return {
 		MaxAirTime = 3, -- seconds in the air, not falling, before a player is flagged
 		MaxTeleport = 150, -- studs moved in one check before a player is flagged
 		AutoKick = false, -- kick right away instead of waiting for staff
+		Checks = { Speed = true, Teleport = true, Fly = true }, -- set one to false to turn that check off
+		-- Movement your game causes on the server (throws, knockback, teleports, rides) is ignored
+		-- automatically. For special moves done only on the player's screen, set the player
+		-- attribute AdminHubSkip to true from a server script while it lasts.
 	},
 
 	-- Send chat to your web panel so staff can read it there. Only text that has been through
